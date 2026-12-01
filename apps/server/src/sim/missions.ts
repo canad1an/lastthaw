@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { claimBounties } from "./objectives.js";
 import { tribeBattleTalk } from "./tribeVoice.js";
 import { balance, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost } from "@lastthaw/shared";
@@ -132,6 +132,19 @@ async function expedition(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publishe
 
 /** The capital wagon arrives: stores are unloaded, the capital moves, and every idle caravan sets off for it. */
 async function relocateCapital(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publisher: Publisher, after: After): Promise<void> {
+  // Every region of the owner (frozen ones too: the old capital may be under the ice by now) and the target are locked
+  // up front in ascending order, the lock order used everywhere. The arrival clears the old capital's flag and sends
+  // the caravans out of the other regions; taking the target first and those after deadlocked with the tick, which
+  // holds the lower regions while it waits for the target (a last stand's wagon was parked that way on production).
+  const mine = await tx
+    .select({ regionId: matchRegions.regionId })
+    .from(matchRegions)
+    .where(and(eq(matchRegions.matchId, m.id), or(eq(matchRegions.ownerPlayerId, army.playerId), eq(matchRegions.regionId, army.targetRegionId))))
+    .orderBy(asc(matchRegions.regionId));
+  for (const r of mine) {
+    if (r.regionId === army.targetRegionId) await lockRegion(tx, m, r.regionId, at);
+    else await tx.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, r.regionId))).for("update");
+  }
   const target = await lockRegion(tx, m, army.targetRegionId, at);
   const name = regionById(army.targetRegionId)?.name ?? army.targetRegionId;
   if (target.ownerPlayerId !== army.playerId || target.frozenAt) {

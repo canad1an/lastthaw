@@ -17,7 +17,7 @@ import { proposePact, respondPact } from "../src/sim/diplomacy.js";
 import { runDueJobs } from "../src/worker/jobs.js";
 import { logger } from "../src/logger.js";
 import { applyIceStep } from "../src/sim/ice.js";
-import { foundCapital, projectRegion } from "../src/sim/regions.js";
+import { foundCapital, projectRegion, setCapital } from "../src/sim/regions.js";
 import { matchNow } from "../src/sim/clock.js";
 import { nameSuffix } from "./suffix.js";
 
@@ -318,6 +318,61 @@ describe("world events", () => {
     expect(tributeDemand({}, "wood")).toBe(c.tributeMin);
     // The AI pays a demand under a tenth of its stock, so a sized demand is payable.
     expect(tributeDemand({ wood: 5000 }, "wood")).toBeLessThanOrEqual(500);
+  });
+
+  it("the capital wagon's arrival locks the owner's regions in ascending order: while the tick holds a lower one, the wagon waits without holding its destination", async () => {
+    const [me] = await db.select().from(players).where(and(eq(players.matchId, matchId), eq(players.isAi, false)));
+    const capital = me!.capitalRegionId!;
+    const other = regionById(capital)!.neighbors[0]!;
+    // An earlier case froze this neighbour; thaw it and make it mine.
+    await db.update(matchRegions).set({ frozenAt: null, iceFactor: 1, evacuatedAt: null }).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, other)));
+    await db.transaction((tx) => foundCapital(tx, matchId, me!.id, other, new Date()));
+    // The wagon travels from the lower region to the higher one, the case that deadlocked: its destination sorts after the old capital.
+    const [low, high] = [capital, other].sort() as [string, string];
+    await db.transaction((tx) => setCapital(tx, matchId, me!.id, low));
+    const past = new Date(Date.now() - 1000);
+    const [wagon] = await db
+      .insert(armies)
+      .values({ matchId, playerId: me!.id, mission: "relocate", originRegionId: low, targetRegionId: high, units: {}, cargo: { food: 50 }, path: [low, high], status: "outbound", departsAt: past, arrivesAt: past })
+      .returning();
+    await db.insert(jobs).values({ matchId, playerId: me!.id, regionId: high, kind: "mission", refId: wagon!.id, startsAt: past, endsAt: past });
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((r) => (locked = r));
+    const holder = db.transaction(async (tx) => {
+      await tx.select().from(matchRegions).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, low))).for("update");
+      locked();
+      await released;
+    });
+    await isLocked;
+    const redis2 = createRedis();
+    const arrival = runDueJobs(db, new Publisher(redis2), logger);
+    try {
+      // Give the arrival time to reach its first lock, then check the destination is still free and nothing has moved.
+      await new Promise((r) => setTimeout(r, 750));
+      const free = await db.transaction(async (tx) => (await tx.select({ id: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, high))).for("update", { skipLocked: true })).length);
+      expect(free).toBe(1);
+      const [waiting] = await db.select().from(armies).where(eq(armies.id, wagon!.id));
+      expect(waiting!.status).toBe("outbound");
+    } finally {
+      release();
+      await holder;
+    }
+    await arrival;
+    await redis2.quit().catch(() => {});
+    const [arrived] = await db.select().from(armies).where(eq(armies.id, wagon!.id));
+    expect(arrived!.status).toBe("done");
+    const [moved] = await db.select().from(players).where(eq(players.id, me!.id));
+    expect(moved!.capitalRegionId).toBe(high);
+    const flags = await db.select({ regionId: matchRegions.regionId, isCapital: matchRegions.isCapital }).from(matchRegions).where(and(eq(matchRegions.matchId, matchId), inArray(matchRegions.regionId, [low, high])));
+    expect(flags.find((r) => r.regionId === high)!.isCapital).toBe(true);
+    expect(flags.find((r) => r.regionId === low)!.isCapital).toBe(false);
+    const [job] = await db.select().from(jobs).where(and(eq(jobs.refId, wagon!.id), eq(jobs.kind, "mission")));
+    expect(job!.completedAt).not.toBeNull();
+    expect(job!.lastError).toBeNull();
+    // Back to the capital the cases after this one expect.
+    await db.transaction((tx) => setCapital(tx, matchId, me!.id, capital));
   });
 
   it("a frozen capital moves to the best unfrozen region, and a player with nothing left is out", async () => {
