@@ -5,10 +5,10 @@ import { spreadPlague } from "../src/sim/worldEvents.js";
 import { balance, matchStateView, regionById } from "@lastthaw/shared";
 import { buildApp } from "../src/api/app.js";
 import { createDb, type Db } from "../src/db/client.js";
-import { armies, bounties, dailyObjectives, jobs, matchMilestones, matchRegions, matches, mercenaryOffers, messages, pacts, players, refugeeOffers, transfers, users } from "../src/db/schema.js";
+import { armies, bounties, dailyObjectives, jobs, marketOrders, matchMilestones, matchRegions, matches, mercenaryOffers, messages, pacts, playerTechs, players, refugeeOffers, transfers, users } from "../src/db/schema.js";
 import { claimBounties, objectiveWinner, pickObjective, placeBounty, resolveObjective, objectiveKeysFor, OBJECTIVES } from "../src/sim/objectives.js";
 import { finishMatch } from "../src/sim/endgame.js";
-import { tributeDemand } from "../src/sim/ai.js";
+import { runAiPlayer, tributeDemand } from "../src/sim/ai.js";
 import { settleFrozenCapitals } from "../src/sim/ice.js";
 import { Publisher } from "../src/realtime/publish.js";
 import { createRedis } from "../src/redis.js";
@@ -316,8 +316,30 @@ describe("world events", () => {
     expect(tributeDemand({ wood: 10 }, "wood")).toBe(c.tributeMin);
     expect(tributeDemand({ wood: 10_000_000 }, "wood")).toBe(c.tributeMax);
     expect(tributeDemand({}, "wood")).toBe(c.tributeMin);
-    // The AI pays a demand under a tenth of its stock, so a sized demand is payable.
-    expect(tributeDemand({ wood: 5000 }, "wood")).toBeLessThanOrEqual(500);
+    // The AI pays a demand of up to tributePayShare of its stock, so a sized demand is payable.
+    expect(tributeDemand({ wood: 5000 }, "wood")).toBeLessThanOrEqual(5000 * c.tributePayShare);
+  });
+
+  it("an easy tribe with no copper of its own buys what the next age costs from the market", async () => {
+    const [m] = await db.select().from(matches).where(eq(matches.id, matchId));
+    const [me] = await db.select().from(players).where(and(eq(players.matchId, matchId), eq(players.isAi, false)));
+    const [ai] = await db.select().from(players).where(and(eq(players.matchId, matchId), eq(players.isAi, true), eq(players.hidden, false)));
+    const inCapital = and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, ai!.capitalRegionId!));
+    // Bronze Age, the two techs Iron working needs, wood to spare and not a grain of copper: Nightfell in Cold Ember (2026-12-02).
+    await db.update(players).set({ aiProfile: "easy:balanced", age: 1 }).where(eq(players.id, ai!.id));
+    await db.insert(playerTechs).values(["mining", "copper_smelting"].map((techId) => ({ matchId, playerId: ai!.id, techId, completedAt: new Date() }))).onConflictDoNothing();
+    await db.update(matchRegions).set({ wood: 20_000, special: { copper: 0, tin: 0, iron: 0, horses: 0 } }).where(inCapital);
+    const [order] = await db
+      .insert(marketOrders)
+      .values({ matchId, playerId: me!.id, regionId: me!.capitalRegionId!, offerResource: "copper", offerAmount: 50, askResource: "wood", askAmount: 500 })
+      .returning();
+    const [easy] = await db.select().from(players).where(eq(players.id, ai!.id));
+    await runAiPlayer(db, m!, easy!, matchNow(m!), undefined as unknown as Publisher);
+    const [after] = await db.select().from(marketOrders).where(eq(marketOrders.id, order!.id));
+    expect(after?.status).toBe("filled");
+    expect(after?.filledByPlayerId).toBe(ai!.id);
+    const [cap] = await db.select().from(matchRegions).where(inCapital);
+    expect((cap!.special as Record<string, number>).copper).toBeGreaterThanOrEqual(50);
   });
 
   it("the capital wagon's arrival locks the owner's regions in ascending order: while the tick holds a lower one, the wagon waits without holding its destination", async () => {

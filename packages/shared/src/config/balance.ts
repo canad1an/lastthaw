@@ -387,6 +387,10 @@ export const balance = {
     tributeShare: 0.08,
     tributeMin: 100,
     tributeMax: 5000,
+    /** An AI tribe pays a tribute demand of up to this share of its capital's stock of the resource; above it, or too proud, it lets the demand lapse. */
+    tributePayShare: 0.25,
+    /** An AI tribe conquers land only if the ice leaves it more than this many days (the margin its settlers keep too). */
+    conquerIceMarginDays: 6,
     names: [
       "Ashfolk", "Brightwater", "Coldspring", "Dunmere", "Elkridge", "Fenwick", "Greyhollow", "Hartland", "Ironvale", "Juniper",
       "Kestrel", "Longmoor", "Marrowgate", "Nightfell", "Oakenshaw", "Pinecrest", "Quillmark", "Ravensholt", "Stonebrook", "Thornfield",

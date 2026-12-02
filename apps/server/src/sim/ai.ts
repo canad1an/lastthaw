@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { reachableLevel, availableBuildings, availableTechs, buildingBlockedBy, availableUnits, balance, buildingById, buildingCost, dayCostMultiplier, effectsOf, freezeDayForLatitude, distanceKm, regionById, seededRng, techById, techCost, normalizeAssignment, computeRates, economyRules, type Cost, type RegionEconomy, type RegionTraits, techEffectsOf, haulerCount, unitById, TECHS, breachOf, wallBonusAgainst, SPECIAL_RESOURCES, unitCost } from "@lastthaw/shared";
+import { reachableLevel, availableBuildings, availableTechs, buildingBlockedBy, availableUnits, balance, buildingById, buildingCost, dayCostMultiplier, effectsOf, freezeDayForLatitude, distanceKm, regionById, seededRng, techById, techCost, normalizeAssignment, computeRates, economyRules, type Cost, type RegionEconomy, type RegionTraits, techEffectsOf, haulerCount, unitById, TECHS, breachOf, wallBonusAgainst, SPECIAL_RESOURCES, unitCost, buildingSeconds } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { armies, bounties, jobs, marketOrders, matchRegions, mercenaryOffers, playerTechs, players, refugeeOffers, pacts } from "../db/schema.js";
 import { hireMercenaries } from "./worldEvents.js";
@@ -47,6 +47,35 @@ export function buildOrderFor(row: { isCapital: boolean }, economy: { popWorkers
 export function tributeDemand(stock: Record<string, number>, resource: string): number {
   const c = balance.ai;
   return Math.max(c.tributeMin, Math.min(c.tributeMax, Math.floor((stock[resource] ?? 0) * c.tributeShare)));
+}
+
+/**
+ * Whether a tribe pays a tribute demand: it holds the goods, the demand is no more than `tributePayShare` of what its
+ * capital holds, and it is not too proud to pay. Refusing costs a bounty on its head and gives the demander cause for
+ * war, so a demand it can carry is paid; the bar used to be a tenth, just above the 8% a demand is sized at, and any
+ * stock spent between the demand and the answer turned a payable demand into a refusal (14 lapsed against 7 paid in
+ * Cold Ember, 2026-12-02).
+ */
+export function paysTribute(have: number, amount: number, aggression: number): boolean {
+  return have > 0 && amount <= have * balance.ai.tributePayShare && aggression < 1.3;
+}
+
+/**
+ * Whether land is worth taking for good: the ice must leave it at least `conquerIceMarginDays` more days. Settlers
+ * already kept to this; conquests did not, and hard tribes, which conquer most and reach furthest, spent their armies
+ * on land that froze under them (30 of their 34 conquests in Cold Ember, 2026-12-02, froze within six days).
+ */
+export function worthConquering(regionId: string, matchDay: number): boolean {
+  const lat = regionById(regionId)?.lat;
+  if (lat === undefined) return false;
+  return (freezeDayForLatitude(Math.abs(lat)) ?? 999) - matchDay > balance.ai.conquerIceMarginDays;
+}
+
+/** Whether the wonder can still be raised before the match ends: its building time plus half a day to gather the goods. */
+export function wonderCanFinish(daysLeft: number): boolean {
+  const def = buildingById.get(balance.win.wonderBuilding);
+  if (!def) return false;
+  return daysLeft >= buildingSeconds(def, 1) / 86400 + 0.5;
 }
 
 /** What each difficulty is allowed to do. Harder tiers never cheat; they just decide better and more often. */
@@ -137,7 +166,7 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
       const terms = pr.terms as { resource: string; amount: number };
       const capital = owned.find((r) => r.regionId === p.capitalRegionId);
       const have = capital ? (stockOf(capital)[terms.resource] ?? 0) : 0;
-      if (have > 0 && terms.amount <= have * 0.1 && persona.aggression < 1.3) await attempt(() => payTribute(db, m, p, pr.id));
+      if (paysTribute(have, terms.amount, persona.aggression)) await attempt(() => payTribute(db, m, p, pr.id));
       continue;
     }
     await attempt(() => respondPact(db, m, p, pr.id, persona.aggression <= 1.2 || difficulty === "easy"));
@@ -304,8 +333,9 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
     const order = buildOrderFor(row, economy, underThreat);
     if (!underThreat && (capShort.has("wood") || capShort.has("stone"))) order.unshift("storehouse");
     if (!underThreat && capShort.has("food")) order.unshift("granary", "storehouse");
-    // The race for the wonder: once the age allows it, a hard tribe's capital builds the Great Hearth before anything else.
-    if (row.isCapital && difficulty === "hard" && p.age >= (buildingById.get(balance.win.wonderBuilding)?.age ?? 99)) order.unshift(balance.win.wonderBuilding);
+    // The race for the wonder: once the age allows it, a hard tribe's capital builds the Great Hearth before anything else,
+    // unless too few days are left to finish it (a wonder begun on day 29 only empties the stores).
+    if (row.isCapital && difficulty === "hard" && wonderCanFinish(((m.endsAt.getTime() - now.getTime()) / 86400_000) * m.speed) && p.age >= (buildingById.get(balance.win.wonderBuilding)?.age ?? 99)) order.unshift(balance.win.wonderBuilding);
     void pop;
     let wanted: Cost | null = null;
     for (const id of order) {
@@ -446,8 +476,10 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
 
   // Ore for sale: a tribe sitting on more ore than it needs lists half of it for wood.
   await sellOre(ctx, owned, now, matchDay);
-  // Ore to buy: short of the ore the next age needs, buy the cheapest open offer with the capital's wood.
-  if (!tier.hoards) await buyOre(ctx, owned, matchDay);
+  // Ore to buy: short of the ore the next age needs, buy the cheapest open offer with the capital's wood. Every tier
+  // buys: an easy tribe with no copper of its own used to sit in the Bronze Age all match with full stores, and the
+  // purchase already leaves the capital a cushion of wood.
+  await buyOre(ctx, owned, matchDay);
 
   // Aggression: raid or conquer a weak neighbour. Hard tribes get hungrier when they fall behind.
   const raidChance = (balance.ai.raidChance[temperament] ?? 0.15) * tier.aggression * behind * persona.aggression;
@@ -509,6 +541,8 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
           const o = owner ? ownerById.get(owner) : null;
           if (o?.protectionUntil && o.protectionUntil.getTime() > now.getTime()) continue;
           if (wantConquer && owner && !o?.isAi && !tier.conquersHumans) continue;
+          // Land the ice takes within days is raided, never conquered.
+          if (wantConquer && !worthConquering(n, matchDay)) continue;
           const effects = r ? effectsOf(r.buildings) : null;
           // Walls count in full against men alone; the engines in the force bring them down.
           const wallFull = r ? Object.keys(balance.combat.wallBreach).reduce((acc, id) => acc + (buildingById.get(id)?.effect.defense ?? 0) * (r.buildings[id] ?? 0), 0) : 0;
