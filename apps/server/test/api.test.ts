@@ -22,7 +22,7 @@ import { economyNow } from "../src/sim/ledger.js";
 import { logger } from "../src/logger.js";
 import { inviteMail } from "../src/mail.js";
 import { nameSuffix } from "./suffix.js";
-import { cancelJobsInLostRegions, cancelObsoleteLevels } from "../src/sim/missions.js";
+import { cancelJobsInLostRegions, cancelObsoleteLevels, sweepEvacuated } from "../src/sim/missions.js";
 import { resultMails, wonderProgress } from "../src/sim/endgame.js";
 import { matchNewsToken } from "../src/mail.js";
 
@@ -1494,6 +1494,40 @@ describe("api routes", () => {
     expect(army.status).toBe("returning");
     expect(army.units).toMatchObject({ tracker: 2, cog: 1 });
     await db.delete(regionNotes).where(and(eq(regionNotes.matchId, gameId), eq(regionNotes.playerId, benPid)));
+  });
+
+  it("a ship left in an evacuated region sails to the capital lane by lane, never overland", async () => {
+    const base = `/api/matches/${gameId}`;
+    const benState = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json());
+    const benPid = benState.me.playerId;
+    const oldCapital = benState.me.capitalRegionId;
+    const atMatchNow = new Date(benState.match.now);
+    const held = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(eq(matchRegions.matchId, gameId))).map((r) => r.regionId));
+    // Two empty coasts joined both by land and by sea: the land way is what the bug took.
+    const pick = allRegions()
+      .filter((r) => r.coastal && r.neighbors.length > 0 && !held.has(r.id))
+      .flatMap((r) => r.seaRoutes.filter((c) => !held.has(c) && regionById(c)!.neighbors.length > 0).map((c) => ({ port: r.id, capital: c })))
+      .find((x) => findRoute(x.port, x.capital, false) && !findRoute(x.port, x.capital, false)!.usesSea)!;
+    expect(pick, "two empty coasts joined by land and by sea").toBeTruthy();
+    for (const [regionId, units, evacuatedAt] of [[pick.port, { cog: 1 }, atMatchNow], [pick.capital, {}, null]] as const) {
+      await db
+        .insert(matchRegions)
+        .values({ matchId: gameId, regionId, assignment: { ...balance.start.assignment }, settledAt: atMatchNow, ownerPlayerId: benPid, popWorkers: 0, popSoldiers: 1, units, evacuatedAt })
+        .onConflictDoUpdate({ target: [matchRegions.matchId, matchRegions.regionId], set: { ownerPlayerId: benPid, popWorkers: 0, popSoldiers: 1, settledAt: atMatchNow, units, evacuatedAt } });
+    }
+    await db.update(players).set({ capitalRegionId: pick.capital }).where(eq(players.id, benPid));
+    try {
+      const [m] = await db.select().from(matches).where(eq(matches.id, gameId));
+      await db.transaction((tx) => sweepEvacuated(tx, m!, atMatchNow));
+      const [army] = await db.select().from(armies).where(and(eq(armies.matchId, gameId), eq(armies.playerId, benPid), eq(armies.originRegionId, pick.port), eq(armies.status, "outbound")));
+      expect(army?.units).toMatchObject({ cog: 1 });
+      for (let i = 1; i < army!.path.length; i++) expect(regionById(army!.path[i - 1]!)!.seaRoutes, army!.path.join(" > ")).toContain(army!.path[i]);
+      await db.delete(jobs).where(eq(jobs.refId, army!.id));
+      await db.delete(armies).where(eq(armies.id, army!.id));
+    } finally {
+      await db.update(players).set({ capitalRegionId: oldCapital }).where(eq(players.id, benPid));
+      await db.delete(matchRegions).where(and(eq(matchRegions.matchId, gameId), inArray(matchRegions.regionId, [pick.port, pick.capital])));
+    }
   });
 
   it("a force marching on land that becomes yours before it arrives stays there: soldiers garrison it and settlers join the occupiers", async () => {

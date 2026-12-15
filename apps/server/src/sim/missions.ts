@@ -255,7 +255,7 @@ export async function sweepEvacuated(tx: Tx, m: MatchRow, now: Date): Promise<vo
     if (sumUnits(units) > 0 || people > 0) {
       let ctx = ctxOf.get(p.id);
       if (!ctx) ctxOf.set(p.id, (ctx = await legContextFor(tx, m.id, p.id)));
-      const route = routeFor(ctx, r.regionId, capital);
+      const route = routeFor(ctx, r.regionId, capital, false, units);
       if (route) {
         const capacity = carryCapacity(units, ctx.techs) + people * balance.travel.carryPerPerson;
         const cargo: Record<string, number> = {};
@@ -825,7 +825,7 @@ async function carryOverflowOn(tx: Tx, m: MatchRow, army: ArmyRow, at: Date): Pr
     total = Object.values(cargo).reduce((a, b) => a + b, 0);
     if (total < 1) return false;
   }
-  const route = routeFor(ctx, army.targetRegionId, capital);
+  const route = routeFor(ctx, army.targetRegionId, capital, false, army.units);
   if (!route) return false;
   const set: Partial<MatchRegionRow> = {};
   for (const r of BASE) if (cargo[r]) set[r] = Math.max(0, row[r] - cargo[r]!);
