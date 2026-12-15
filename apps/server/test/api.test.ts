@@ -9,7 +9,7 @@ import { dissolveAlliances } from "../src/sim/alliances.js";
 import { createDb, type Db } from "../src/db/client.js";
 import { emailTokens, fairplayFlags, matches, playerActions, players, users, matchRegions, regionNotes, tradeRoutes, jobs, armies, pacts, advisors, messages, marketOrders, battles, playerTechs, regionSightings } from "../src/db/schema.js";
 import { runMatchTicks } from "../src/sim/tick.js";
-import { runTradeRoutes } from "../src/sim/trade.js";
+import { runOverflow, runTradeRoutes } from "../src/sim/trade.js";
 import { detectAutomation } from "../src/fairplay/detect.js";
 import { createRedis } from "../src/redis.js";
 import { newToken } from "../src/auth/password.js";
@@ -1494,6 +1494,46 @@ describe("api routes", () => {
     expect(army.status).toBe("returning");
     expect(army.units).toMatchObject({ tracker: 2, cog: 1 });
     await db.delete(regionNotes).where(and(eq(regionNotes.matchId, gameId), eq(regionNotes.playerId, benPid)));
+  });
+
+  it("overflow sent to the neediest region never goes to one being evacuated, however empty it is", async () => {
+    const base = `/api/matches/${gameId}`;
+    const benState = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json());
+    const benPid = benState.me.playerId;
+    const atMatchNow = new Date(benState.match.now);
+    const held = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(eq(matchRegions.matchId, gameId))).map((r) => r.regionId));
+    // A full region of Ben's and an empty, evacuated neighbour: without the rule the neighbour is the neediest.
+    const pair = allRegions()
+      .filter((r) => !held.has(r.id))
+      .map((r) => ({ full: r.id, empty: r.neighbors.find((n) => !held.has(n)) ?? "" }))
+      .find((x) => x.empty)!;
+    expect(pair, "two empty neighbours").toBeTruthy();
+    const rows = [
+      { regionId: pair.full, units: { caravan: 10 }, food: 1e6, wood: 1e6, stone: 1e6, evacuatedAt: null },
+      { regionId: pair.empty, units: {}, food: 0, wood: 0, stone: 0, evacuatedAt: atMatchNow },
+    ];
+    for (const r of rows) {
+      await db
+        .insert(matchRegions)
+        .values({ matchId: gameId, assignment: { ...balance.start.assignment }, settledAt: atMatchNow, ownerPlayerId: benPid, popWorkers: 0, popSoldiers: 0, ...r })
+        .onConflictDoUpdate({ target: [matchRegions.matchId, matchRegions.regionId], set: { ownerPlayerId: benPid, settledAt: atMatchNow, ...r } });
+    }
+    await db.update(players).set({ overflowTo: "neediest" }).where(eq(players.id, benPid));
+    const redis = createRedis();
+    try {
+      await runOverflow(db, new Publisher(redis), logger);
+      const sent = await db.select().from(armies).where(and(eq(armies.matchId, gameId), eq(armies.playerId, benPid), eq(armies.originRegionId, pair.full), eq(armies.mission, "transport")));
+      expect(sent.length, "the full region still sends its overflow somewhere").toBeGreaterThan(0);
+      expect(sent.map((a) => a.targetRegionId)).not.toContain(pair.empty);
+      for (const a of sent) {
+        await db.delete(jobs).where(eq(jobs.refId, a.id));
+        await db.delete(armies).where(eq(armies.id, a.id));
+      }
+    } finally {
+      await redis.quit().catch(() => {});
+      await db.update(players).set({ overflowTo: "capital" }).where(eq(players.id, benPid));
+      await db.delete(matchRegions).where(and(eq(matchRegions.matchId, gameId), inArray(matchRegions.regionId, [pair.full, pair.empty])));
+    }
   });
 
   it("a ship left in an evacuated region sails to the capital lane by lane, never overland", async () => {

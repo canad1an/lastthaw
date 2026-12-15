@@ -513,7 +513,8 @@ export async function runOverflow(db: Db, publisher: Publisher, log: pino.Logger
     const rows = await db
       .select()
       .from(matchRegions)
-      .where(and(eq(matchRegions.matchId, m.id), sql`${matchRegions.ownerPlayerId} is not null`, eq(matchRegions.isCapital, false), sql`${matchRegions.frozenAt} is null`));
+      .where(and(eq(matchRegions.matchId, m.id), sql`${matchRegions.ownerPlayerId} is not null`, eq(matchRegions.isCapital, false), sql`${matchRegions.frozenAt} is null`, sql`${matchRegions.evacuatedAt} is null`));
+    // An evacuated region is neither a source (its stock-up routes empty it) nor a destination: it looks empty, not needy.
     // One convoy out at a time, and none within `overflowEveryHours` of the last: a few big loads, not a stream of small ones.
     const recentCutoff = new Date(now.getTime() - (balance.trade.overflowEveryHours * 3600_000) / m.speed);
     const outbound = await db
