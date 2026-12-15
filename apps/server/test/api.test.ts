@@ -528,19 +528,8 @@ describe("api routes", () => {
     expect((await Ann.call("POST", `${base}/regions/${cap}/train`, { unitId: "dragon", qty: 1 })).statusCode).toBe(400);
     expect((await Ann.call("POST", `${base}/regions/${cap}/train`, { unitId: "sellsword", qty: 1 })).statusCode).toBe(400);
     {
-      // A canoe is a boat, not a rung of the wagon ladder: wagons never make it "no longer built". Only a coast decides.
-      {
-        const [row] = await db.select({ age: players.age, id: players.id }).from(players).where(and(eq(players.matchId, gameId), eq(players.userId, await idOf(ann.email))));
-        await db.update(players).set({ age: Math.max(1, row!.age) }).where(eq(players.id, row!.id));
-        await db.insert(playerTechs).values([{ matchId: gameId, playerId: row!.id, techId: "sailing", completedAt: new Date() }, { matchId: gameId, playerId: row!.id, techId: "the_wheel", completedAt: new Date() }, { matchId: gameId, playerId: row!.id, techId: "wagon_building", completedAt: new Date() }]).onConflictDoNothing();
-        const canoe = await Ann.call("POST", `${base}/regions/${cap}/train`, { unitId: "canoe", qty: 1 });
-        expect(canoe.body).not.toContain("no longer built");
-        if (regionById(cap)!.coastal) expect(canoe.statusCode, canoe.body).toBe(200);
-        else expect(canoe.body).toContain("coast");
-        await db.update(jobs).set({ cancelledAt: new Date() }).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, row!.id), eq(jobs.kind, "train"), sql`${jobs.completedAt} is null`));
-        await db.delete(playerTechs).where(and(eq(playerTechs.playerId, row!.id), inArray(playerTechs.techId, ["sailing", "the_wheel", "wagon_building"])));
-        await db.update(players).set({ age: row!.age }).where(eq(players.id, row!.id));
-      }
+      // Canoes are gone from the game: training one is refused like any unknown unit.
+      expect((await Ann.call("POST", `${base}/regions/${cap}/train`, { unitId: "canoe", qty: 1 })).statusCode).toBe(400);
       // Pulling buildings down: one level at a time, never under a building that needs it, never while a level is queued.
       {
         const [row0] = await db.select({ buildings: matchRegions.buildings }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
@@ -1231,7 +1220,7 @@ describe("api routes", () => {
       expect(fromInland, JSON.stringify(legs.map((r) => [r.fromRegionId, r.toRegionId, r.relayTo]))).toBeTruthy();
       // The harbour the planner picks is whichever coast is cheapest to reach by land with a lane on to the island.
       const hub = fromInland!.toRegionId;
-      expect(seaPath(hub, isle, Infinity), `${hub} has a voyage to ${isle}`).not.toBeNull();
+      expect(seaPath(hub, isle), `${hub} has a voyage to ${isle}`).not.toBeNull();
       expect(fromInland!.relayTo).toBe(isle);
       if (hub !== port) await claim(hub, { units: { cog: 2 } });
       // The wagons carry to the harbour by land only.
@@ -1471,65 +1460,40 @@ describe("api routes", () => {
     }
   });
 
-  it("canoes sail a short lane when no cog is to be had, and never a long one", async () => {
+  it("scouts cross the sea aboard a ship, and the ship waits off the coast to bring them home", async () => {
     const base = `/api/matches/${gameId}`;
     const benState = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json());
     const benPid = benState.me.playerId;
     const atMatchNow = new Date(benState.match.now);
-    const taken = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(eq(matchRegions.matchId, gameId))).map((r) => r.regionId));
-    const limit = balance.travel.canoeMaxLaneKm;
-    // An island with a port across a short lane, and another with a port only across long lanes. Regions Ben already
-    // holds from earlier tests may be reused; only other players' regions are off limits, and so is an island an earlier
-    // test already runs routes into (their goods set aside would supply the build before the port's canoes are asked).
-    const others = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), sql`${matchRegions.ownerPlayerId} is distinct from ${benPid}`))).map((r) => r.regionId));
-    const supplied = new Set((await db.select({ regionId: tradeRoutes.toRegionId }).from(tradeRoutes).where(eq(tradeRoutes.matchId, gameId))).map((r) => r.regionId));
-    taken.clear();
-    for (const id of others) taken.add(id);
-    const islands = allRegions().filter((r) => r.neighbors.length === 0 && !taken.has(r.id) && !supplied.has(r.id));
-    const shortPick = islands.map((isle) => ({ isle, port: isle.seaRoutes.find((id) => !taken.has(id) && distanceKm(isle.id, id) <= limit) })).find((x) => x.port);
-    const longPick = islands.filter((i) => i !== shortPick?.isle).map((isle) => ({ isle, port: isle.seaRoutes.find((id) => !taken.has(id) && distanceKm(isle.id, id) > limit && seaPath(id, isle.id, limit) === null) })).find((x) => x.port);
-    expect(shortPick, "an island on a short lane").toBeTruthy();
-    expect(longPick, "an island on long lanes only").toBeTruthy();
-    const claim = async (regionId: string, set: Partial<typeof matchRegions.$inferInsert>) => {
-      await db
-        .insert(matchRegions)
-        .values({ matchId: gameId, regionId, assignment: { ...balance.start.assignment }, settledAt: atMatchNow, ownerPlayerId: benPid, popWorkers: 5, ...set })
-        .onConflictDoUpdate({ target: [matchRegions.matchId, matchRegions.regionId], set: { ownerPlayerId: benPid, popWorkers: 5, settledAt: atMatchNow, ...set } });
-    };
+    const held = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(eq(matchRegions.matchId, gameId))).map((r) => r.regionId));
+    // An empty island and an empty coast joined to it by a lane: Ben takes the coast as a port.
+    const pick = allRegions()
+      .filter((r) => r.neighbors.length === 0 && !held.has(r.id))
+      .map((isle) => ({ isle: isle.id, port: isle.seaRoutes.find((id) => !held.has(id) && regionById(id)!.neighbors.length > 0) }))
+      .find((x) => x.port)!;
+    expect(pick, "an empty island with an empty port across a lane").toBeTruthy();
+    await db
+      .insert(matchRegions)
+      .values({ matchId: gameId, regionId: pick.port!, assignment: { ...balance.start.assignment }, settledAt: atMatchNow, ownerPlayerId: benPid, popWorkers: 5, popSoldiers: 3, units: { tracker: 2, cog: 1 } })
+      .onConflictDoUpdate({ target: [matchRegions.matchId, matchRegions.regionId], set: { ownerPlayerId: benPid, popWorkers: 5, popSoldiers: 3, settledAt: atMatchNow, units: { tracker: 2, cog: 1 } } });
+    const send = (units: Record<string, number>) => Ben.call("POST", `${base}/regions/${pick.port}/send`, { mission: "scout", targetRegionId: pick.isle, units, people: 0, cargo: {} });
+    // Without a ship there is no way over; a ship alone scouts nothing; nothing but scouts may ride along.
+    expect((await send({ tracker: 2 })).body).toContain("no land route");
+    expect((await send({ cog: 1 })).body).toContain("send at least one Scout");
+    const out = await send({ tracker: 2, cog: 1 });
+    expect(out.statusCode, out.body).toBe(200);
+    const { armyId, arrivesAt } = out.json() as { armyId: string; arrivesAt: string };
+    const now = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json()).match.now;
+    await db.update(matches).set({ clockOffsetSeconds: sql`${matches.clockOffsetSeconds} + ${Math.ceil((Date.parse(arrivesAt) - Date.parse(now)) / 1000) + 5}` }).where(eq(matches.id, gameId));
     const redis = createRedis();
-    const pub = new Publisher(redis);
-    try {
-      // Short lane, canoes only: they sail, as many as the goods need. The port is the only stocked source: Ben's other regions are
-      // emptied and settled now, or the production they accrued since their last settle stocks them again when the build
-      // sources its goods, and a nearer coast of Ben's supplies the island instead of the port.
-      await db.update(matchRegions).set({ food: 0, wood: 0, stone: 0, settledAt: atMatchNow }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.ownerPlayerId, benPid)));
-      await claim(shortPick!.port!, { food: 500, wood: 2000, stone: 1500, units: { canoe: 6 } });
-      await claim(shortPick!.isle.id, { food: 50, wood: 0, stone: 0, units: {} });
-      const built = await Ben.call("POST", `${base}/regions/${shortPick!.isle.id}/build`, { buildingId: "lumber_camp" });
-      expect(built.statusCode, built.body).toBe(200);
-      await runTradeRoutes(db, pub, logger);
-      const sailing = await db.select().from(armies).where(and(eq(armies.matchId, gameId), eq(armies.playerId, benPid), eq(armies.mission, "transport"), eq(armies.targetRegionId, shortPick!.isle.id), eq(armies.status, "outbound")));
-      // Other coasts of Ben's may send too; the port's own sailing is by canoe, with enough hulls for what is aboard.
-      const byCanoe = sailing.find((a) => a.originRegionId === shortPick!.port && (a.units.canoe ?? 0) >= 1);
-      expect(byCanoe, JSON.stringify(await db.select({ r: tradeRoutes.lastResult }).from(tradeRoutes).where(eq(tradeRoutes.toRegionId, shortPick!.isle.id)))).toBeTruthy();
-      expect(byCanoe!.units.cog ?? 0).toBe(0);
-      const aboard = Object.values(byCanoe!.cargo).reduce((x, y) => x + y, 0);
-      expect(byCanoe!.units.canoe! * unitById.get("canoe")!.carry).toBeGreaterThanOrEqual(aboard);
-      // Long lane, canoes only: nothing sails, and the route says to build a cog. The port is the only stocked source.
-      await db.update(matchRegions).set({ food: 0, wood: 0, stone: 0, settledAt: atMatchNow }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.ownerPlayerId, benPid)));
-      await claim(longPick!.port!, { food: 500, wood: 2000, stone: 1500, units: { canoe: 6 } });
-      await claim(longPick!.isle.id, { food: 50, wood: 0, stone: 0, units: {} });
-      const far = await Ben.call("POST", `${base}/regions/${longPick!.isle.id}/build`, { buildingId: "lumber_camp" });
-      expect(far.statusCode, far.body).toBe(200);
-      await runTradeRoutes(db, pub, logger);
-      // No canoe sails it; cogs called from another coast of Ben's may, and the route says what it is waiting for.
-      const noSail = await db.select().from(armies).where(and(eq(armies.matchId, gameId), eq(armies.playerId, benPid), eq(armies.mission, "transport"), eq(armies.targetRegionId, longPick!.isle.id), eq(armies.status, "outbound")));
-      expect(noSail.filter((a) => (a.units.canoe ?? 0) > 0)).toEqual([]);
-      const [far1] = await db.select({ r: tradeRoutes.lastResult }).from(tradeRoutes).where(and(eq(tradeRoutes.toRegionId, longPick!.isle.id), eq(tradeRoutes.fromRegionId, longPick!.port!)));
-      expect(far1?.r ?? "").toMatch(/Cog|sailing in|sent d+ cogs?/);
-    } finally {
-      await redis.quit().catch(() => {});
-    }
+    await runDueJobs(db, new Publisher(redis), logger);
+    await redis.quit().catch(() => {});
+    const inbox = ((await Ben.call("GET", `${base}/messages`)).json() as { messages: Array<{ subject: string }> }).messages;
+    expect(inbox.some((x) => x.subject.startsWith(`Scout report: ${regionById(pick.isle)!.name}`))).toBe(true);
+    const army = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json()).armies.find((x) => x.id === armyId)!;
+    expect(army.status).toBe("returning");
+    expect(army.units).toMatchObject({ tracker: 2, cog: 1 });
+    await db.delete(regionNotes).where(and(eq(regionNotes.matchId, gameId), eq(regionNotes.playerId, benPid)));
   });
 
   it("a force marching on land that becomes yours before it arrives stays there: soldiers garrison it and settlers join the occupiers", async () => {

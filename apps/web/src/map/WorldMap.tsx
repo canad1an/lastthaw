@@ -529,7 +529,7 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
                     // The kind the convoy is made of, as its picture on the disc.
                     <image href={unitPicture(a.lead)!} x={-7.5} y={-7.5} width={15} height={15} preserveAspectRatio="xMidYMid meet" style={{ pointerEvents: "none" }} />
                   ) : a.lead ? (
-                    // The kind the convoy is made of, drawn dark on the disc: a canoe is a canoe, an archer a bow.
+                    // The kind the convoy is made of, drawn dark on the disc: a cog is a cog, an archer a bow.
                     <g transform="scale(0.58) translate(-12 -12)">
                       <UnitStrokes id={a.lead} color="#0b1a2b" />
                     </g>

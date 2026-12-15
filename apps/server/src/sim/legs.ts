@@ -4,7 +4,7 @@
  * techs and the weather on the path count on every leg, not only the first.
  */
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
-import { airRoute, armySpeed, balance, findRoute, paceFor, haulFactor, isAirGroup, isHaulerConvoy, techEffectsOf, travelSeconds, unitById, type Route, type UnitCounts, splitNaval, seaPath, laneLimitKm } from "@lastthaw/shared";
+import { airRoute, armySpeed, balance, findRoute, paceFor, haulFactor, isAirGroup, isHaulerConvoy, techEffectsOf, travelSeconds, unitById, type Route, type UnitCounts, splitNaval, seaPath } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { matchRegions, playerTechs } from "../db/schema.js";
 import { alliesOf } from "./alliances.js";
@@ -40,7 +40,7 @@ export function routeFor(ctx: LegContext, from: string, to: string, allowSea?: b
   if (units && isAirGroup(units)) return airRoute(from, to);
   // A group with ships sails lane to lane along the coasts; a land convoy never takes a lane, whatever the player has researched.
   const ships = units ? Object.keys(splitNaval(units).ships).length > 0 : false;
-  if (ships && units) return seaPath(from, to, laneLimitKm(units) ?? Infinity, ctx.harbors) ?? findRoute(from, to, true, ctx.roads, ctx.rails, ctx.harbors);
+  if (ships && units) return seaPath(from, to, ctx.harbors) ?? findRoute(from, to, true, ctx.roads, ctx.rails, ctx.harbors);
   // Haulers on land keep to friendly ground where they can: a road through strangers' country risks an ambush.
   const risk = units && ctx.friendly && isHaulerConvoy(units) ? (id: string) => (id === to || ctx.friendly!.has(id) ? 0 : balance.travel.unfriendlyRiskKm) : undefined;
   // A train convoy goes at full speed on track and as a freight wagon off it: the quickest way, not the shortest.

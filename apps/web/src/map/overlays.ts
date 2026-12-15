@@ -124,7 +124,7 @@ export function overlayBadges(state: MatchStateView, enabled: Set<string>, match
       if (full.length) push("full", r.regionId, `${name}: ${full.join(", ")} at cap`);
     }
     if (enabled.has("soldiers")) {
-      // Haulers (caravans to trucks, canoes and cogs) are not soldiers, even the ones that can defend themselves.
+      // Haulers (caravans to trucks, and cogs) are not soldiers, even the ones that can defend themselves.
       const n = Object.entries(r.units).reduce((a, [id, c]) => a + (unitById.get(id)?.civilian || unitById.get(id)?.hauler ? 0 : c), 0);
       if (n > 0) push("soldiers", r.regionId, `${name}: ${n} soldiers stationed`);
     }

@@ -5,7 +5,7 @@
  * pays costs up front and returns what it created. Errors carry statusCode.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { availableUnits, armySpeed, balance, buildingBlockedBy, carryCapacity, buildingById, buildingCost, buildingSeconds, canAfford, effectsOf, findRoute, missingFor, realSeconds, regionById, techById, techCost, techSeconds, trainSeconds, travelSeconds, unitById, unitCost, type Cost, type MissionKind, caravanCarry, techEffectsOf, distanceKm, haulerCarry, HAULER_IDS, splitNaval, seaLegsOf, laneKey, laneName, resolveCombat, laneLimitKm, isAirGroup, airRangeKm, airRoute, nextHopTo, seaPath, isHaulerConvoy, paceFor, isAirlift, seatsOf, ridersOf, onTrack, friendlyWalk, reachableLevel, levelName } from "@lastthaw/shared";
+import { availableUnits, armySpeed, balance, buildingBlockedBy, carryCapacity, buildingById, buildingCost, buildingSeconds, canAfford, effectsOf, findRoute, missingFor, realSeconds, regionById, techById, techCost, techSeconds, trainSeconds, travelSeconds, unitById, unitCost, type Cost, type MissionKind, caravanCarry, techEffectsOf, distanceKm, haulerCarry, HAULER_IDS, splitNaval, seaLegsOf, laneKey, laneName, resolveCombat, isAirGroup, airRangeKm, airRoute, nextHopTo, seaPath, isHaulerConvoy, paceFor, isAirlift, seatsOf, ridersOf, onTrack, friendlyWalk, reachableLevel, levelName } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { armies, battles, jobs, matchRegions, matches, messages, players, tradeRoutes, regionSightings, playerTechs } from "../db/schema.js";
 import { matchDayAt, matchNow } from "./clock.js";
@@ -234,7 +234,7 @@ export async function queueTrain(ctx: CommandContext, regionId: string, unitId: 
   if (def.naval && !region?.coastal) throw httpError(400, `${def.name}s are built on a coast`);
   if (def.minBatch && qty < def.minBatch) throw httpError(400, `${def.name}s are trained in groups of at least ${def.minBatch}`);
   // The fleet ladder (caravan, wagon, freight wagon, train, truck) replaces its old rungs, since every one is rebuilt by the
-  // next tech. Ships and aircraft are their own crafts: a canoe is still built beside a cog, and never outranked by a wagon.
+  // next tech. Ships and aircraft are their own crafts, never outranked by a wagon.
   if (def.hauler && !def.naval && !def.air) {
     const better = availableUnits(p.age, techs).find((u) => u.hauler && !u.naval && !u.air && u.carry > def.carry);
     if (better) throw httpError(400, `${def.name}s are no longer built; train ${better.name}s instead`);
@@ -423,7 +423,11 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
   if (air && body.people > 0) throw httpError(400, "aircraft carry goods, not people");
   const civilians = Object.keys(units).filter((id) => unitById.get(id)?.civilian && !(body.mission === "conquer" && id === "settler"));
   if ((HOSTILE.has(body.mission) || body.mission === "scout") && civilians.length) throw httpError(400, "caravans cannot raid, conquer or scout; settlers only go along to occupy a conquest");
-  if (body.mission === "scout" && !air && Object.keys(units).some((id) => id !== balance.scoutUnit)) throw httpError(400, "only Scouts can scout an unknown region; train some first");
+  // Scouts may ride aboard ships to cross a sea lane: the ships wait off the coast and bring them home. Nothing else goes along.
+  if (body.mission === "scout" && !air) {
+    if (Object.keys(units).some((id) => id !== balance.scoutUnit && !unitById.get(id)?.naval)) throw httpError(400, "only Scouts can scout an unknown region (ships may carry them across the sea); train some first");
+    if (!((units[balance.scoutUnit] ?? 0) > 0)) throw httpError(400, "send at least one Scout; ships only carry them");
+  }
   if (body.mission === "relocate") throw httpError(400, "move the capital from the region panel");
   if (body.mission === "expedition") {
     const x = balance.events.expedition;
@@ -464,16 +468,9 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
   const goods = Object.entries(body.cargo).reduce((a, [, v]) => a + v, 0);
   const { roads, rails, harbors, stations } = await waySetsFor(db, m.id, p.id, await alliesOf(db, m.id, p.id));
   const origin0 = regionById(regionId);
-  // Ships sail lane to lane along the coasts. Canoes keep to short lanes, so they hug the coast where a cog would cross
-  // open sea; a chain of short lanes is a fair way for them, a long lane is not. Patrols sit on one lane.
-  const laneLimit = laneLimitKm(units);
-  const voyage = origin0 && (hasShips || body.mission === "patrol") ? seaPath(regionId, body.targetRegionId, laneLimit ?? Infinity, harbors) : null;
-  if ((hasShips || body.mission === "patrol") && !voyage) {
-    const direct = !!origin0 && origin0.seaRoutes.includes(body.targetRegionId);
-    throw httpError(400, laneLimit !== null && direct
-      ? `canoes keep to lanes under ${laneLimit} km: that crossing is ${Math.round(distanceKm(regionId, body.targetRegionId))} km and no chain of shorter lanes along the coast reaches that shore. A Galley or Cog from a Harbor crosses open sea.`
-      : "no sea way to that region: ships sail lane to lane between coasts; pick a coastal region joined by sea");
-  }
+  // Ships sail lane to lane along the coasts. Patrols sit on one lane.
+  const voyage = origin0 && (hasShips || body.mission === "patrol") ? seaPath(regionId, body.targetRegionId, harbors) : null;
+  if ((hasShips || body.mission === "patrol") && !voyage) throw httpError(400, "no sea way to that region: ships sail lane to lane between coasts; pick a coastal region joined by sea");
   if (body.mission === "patrol" && voyage && voyage.path.length !== 2) throw httpError(400, "a patrol sits on one lane; pick a region joined to this one by sea");
   const flightKm = air ? distanceKm(regionId, body.targetRegionId) : 0;
   if (air && flightKm > airRangeKm(units)) throw httpError(400, `out of range: that is ${Math.round(flightKm)} km and these aircraft fly ${airRangeKm(units)} km`);
@@ -484,7 +481,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
     ? airRoute(regionId, body.targetRegionId)
     : voyage ?? findRoute(regionId, body.targetRegionId, false, roads, rails, harbors, risk, paceFor(units));
   // Nothing walks on water: a convoy without ships stays on land. Goods cross by ship from a harbour; armies sail aboard ships.
-  if (!route) throw httpError(400, regionById(regionId)?.seaRoutes.includes(body.targetRegionId) ? "no land route: that crossing takes ships (a canoe or a cog), sent with the units aboard" : "no land route to that region");
+  if (!route) throw httpError(400, regionById(regionId)?.seaRoutes.includes(body.targetRegionId) ? "no land route: that crossing takes ships (a Cog or a Galley from a Harbor), sent with the units aboard" : "no land route to that region");
   if (goods > 0) {
     // A train loads as a freight wagon for a trip that leaves the track anywhere, and so does any convoy calling at stops on the way.
     const offTrack = !!body.stops?.length || !onTrack(route.path, rails);

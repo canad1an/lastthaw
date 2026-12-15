@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, lte, sql, asc, desc } from "drizzle-orm";
 import { enterMap, scopeOf } from "../map/scope.js";
 import type pino from "pino";
-import { balance, bestHauler, carryCapacity, distanceKm, findRoute, haulerCarry, haulerCount, HAULER_IDS, laneLimitKm, nextHopTo, onTrack, paceFor, friendlyWalk, regionById, reliefMoveCap, seaPath, supplyConvoyCap, unitById } from "@lastthaw/shared";
+import { balance, bestHauler, carryCapacity, distanceKm, findRoute, haulerCarry, haulerCount, HAULER_IDS, nextHopTo, onTrack, paceFor, friendlyWalk, regionById, reliefMoveCap, seaPath, supplyConvoyCap, unitById } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { armies, matchRegions, matches, playerTechs, players, tradeRoutes } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
@@ -111,7 +111,7 @@ export async function dispatchRoute(db: Db, m: MatchRow, p: PlayerRow, route: Tr
   const hop = next.hop;
   const sea = next.bySea;
   const kind = sea ? shipFor(origin.units, route.fromRegionId, hop) : bestHauler(origin.units, false);
-  if (!kind) return sea ? `goods waiting at ${regionNameOf(route.fromRegionId)}: ${await fetchShips(db, m, p, route.fromRegionId, hop, { ships: route.caravans }, now, origin.units)}` : fetchCaravans(db, m, p, route.fromRegionId, route.caravans, now);
+  if (!kind) return sea ? `goods waiting at ${regionNameOf(route.fromRegionId)}: ${await fetchShips(db, m, p, route.fromRegionId, hop, { ships: route.caravans }, now)}` : fetchCaravans(db, m, p, route.fromRegionId, route.caravans, now);
   const home = origin.units[kind] ?? 0;
   const ctx = await contextFor(db, m, p);
   const offTrack = !sea && kind === "train" && (await trainLeavesTrack(db, m, p, route.fromRegionId, hop));
@@ -211,7 +211,7 @@ async function dispatchSupply(db: Db, m: MatchRow, p: PlayerRow, route: TradeRou
   const friendly = await landableFor(db, m.id, p.id);
   const sea = seaOnly(route.fromRegionId, route.toRegionId, friendly, await sailsFor(db, m.id, p.id));
   const kind = sea ? shipFor(origin.units, route.fromRegionId, route.toRegionId) : bestHauler(origin.units, false);
-  if (!kind && sea) return `goods waiting at ${regionNameOf(route.fromRegionId)}: ${await fetchShips(db, m, p, route.fromRegionId, route.toRegionId, { goods: groupTotal }, now, origin.units)}`;
+  if (!kind && sea) return `goods waiting at ${regionNameOf(route.fromRegionId)}: ${await fetchShips(db, m, p, route.fromRegionId, route.toRegionId, { goods: groupTotal }, now)}`;
   if (!kind) {
     // A sibling route with haulers at home, or with haulers on the way, sends the convoy that calls here: no need to pull more.
     if (siblings.length) {
@@ -305,17 +305,16 @@ export function seaOnly(fromRegionId: string, toRegionId: string, landable?: (re
     return !!next && next.bySea && next.hop === toRegionId;
   }
   if (findRoute(fromRegionId, toRegionId, false)) return false;
-  return seaPath(fromRegionId, toRegionId, Infinity) !== null;
+  return seaPath(fromRegionId, toRegionId) !== null;
 }
 
 /**
- * The best ship at home that can make this voyage: cogs before canoes, and a canoe only where a chain of short lanes
- * along the coast reaches the far shore.
+ * The best ship at home that can make this voyage.
  */
 export function shipFor(units: Record<string, number>, fromRegionId: string, toRegionId: string): string | null {
   for (const id of HAULER_IDS) {
     if ((units[id] ?? 0) <= 0 || !unitById.get(id)?.naval) continue;
-    if (!seaPath(fromRegionId, toRegionId, laneLimitKm({ [id]: 1 }) ?? Infinity)) continue;
+    if (!seaPath(fromRegionId, toRegionId)) continue;
     return id;
   }
   return null;
@@ -326,12 +325,12 @@ export function shipFor(units: Record<string, number>, fromRegionId: string, toR
  * routes claim) in any region joined to the port by a lane they can sail come over empty, nearest first, so a cog
  * built anywhere on the coast serves every crossing. Ships two lanes away stay where they are.
  */
-async function fetchShips(db: Db, m: MatchRow, p: PlayerRow, portRegionId: string, toRegionId: string, want: { ships?: number; goods?: number }, now: Date, portUnits: Record<string, number> = {}): Promise<string> {
+async function fetchShips(db: Db, m: MatchRow, p: PlayerRow, portRegionId: string, toRegionId: string, want: { ships?: number; goods?: number }, now: Date): Promise<string> {
   const naval = HAULER_IDS.filter((id) => unitById.get(id)?.naval);
   const shipsIn = (units: Record<string, number>) => naval.reduce((a, id) => a + (units[id] ?? 0), 0);
   const ctx = await contextFor(db, m, p);
   // How many ships to call: a fixed count for a route, or enough of whichever kind can come to carry the goods waiting
-  // (cogs before canoes), never more than a materials convoy may be.
+  // (cogs first), never more than a materials convoy may be.
   const wantedOf = (kind: string) => want.ships ?? Math.max(1, Math.min(balance.trade.maxSupplyCaravans, Math.ceil((want.goods ?? 0) / haulerCarry(kind, ctx.techs))));
   const wanted = wantedOf("cog");
   const coming = await db
@@ -359,17 +358,10 @@ async function fetchShips(db: Db, m: MatchRow, p: PlayerRow, portRegionId: strin
   const candidates = mine
     .filter((r) => !r.frozenAt && spareOf(r) > 0)
     .sort((a, b) => (claimed.has(a.regionId) ? 1 : 0) - (claimed.has(b.regionId) ? 1 : 0) || distanceKm(a.regionId, portRegionId) - distanceKm(b.regionId, portRegionId));
-  const canoeLimit = laneLimitKm({ canoe: 1 }) ?? 0;
-  const canoeCan = seaPath(portRegionId, toRegionId, canoeLimit) !== null;
-  // Canoes at the port that cannot make this crossing: say so, with the water they would have to cross.
-  const canoesHere = portUnits.canoe ?? 0;
-  const cogWay = seaPath(portRegionId, toRegionId, Infinity);
-  const longestLane = cogWay ? Math.max(...cogWay.path.slice(1).map((id, i) => distanceKm(cogWay.path[i]!, id))) : 0;
-  const canoeNote = canoesHere > 0 && !canoeCan ? `the ${canoesHere} canoe${canoesHere === 1 ? "" : "s"} here cannot make it: the way to ${regionNameOf(toRegionId)} has ${Math.round(longestLane)} km of open water and canoes keep to lanes under ${canoeLimit} km; ` : "";
   if (candidates.length === 0) {
     return inFlight > 0 && firstComing
       ? `no cargo ships at the port; ${inFlight} sailing in from ${regionNameOf(firstComing.origin)}`
-      : `${canoeNote}no cargo ship (cog) at ${regionNameOf(portRegionId)} and none spare on a lane to it: build a Cog (Harbor and Shipbuilding) on this coast${canoeCan ? ", or a Canoe" : ""}`;
+      : `no cargo ship (cog) at ${regionNameOf(portRegionId)} and none spare on a lane to it: build a Cog (Harbor and Shipbuilding) on this coast`;
   }
   const sent: string[] = [];
   let soonest = Infinity;
@@ -378,9 +370,8 @@ async function fetchShips(db: Db, m: MatchRow, p: PlayerRow, portRegionId: strin
     const going: Record<string, number> = {};
     let left = Math.min(need, spareOf(source));
     for (const id of naval) {
-      const limit = laneLimitKm({ [id]: 1 }) ?? Infinity;
       // A ship must manage both the way here and the voyage it is wanted for.
-      if (!seaPath(source.regionId, portRegionId, limit) || !seaPath(portRegionId, toRegionId, limit)) continue;
+      if (!seaPath(source.regionId, portRegionId) || !seaPath(portRegionId, toRegionId)) continue;
       // Smaller ships are called in greater number: the goods, not the hull count, set the need.
       if (!want.ships) left = Math.max(left, Math.min(spareOf(source), wantedOf(id) - inFlight - (wanted - need)));
       const take = Math.min(left, source.units[id] ?? 0);
@@ -400,7 +391,7 @@ async function fetchShips(db: Db, m: MatchRow, p: PlayerRow, portRegionId: strin
       // The lane is closed to them, or the region changed under us: try the next.
     }
   }
-  if (sent.length === 0) return `${canoeNote}no cargo ship at ${regionNameOf(portRegionId)} can make this crossing and none spare can: build a Cog (Harbor and Shipbuilding) on this coast`;
+  if (sent.length === 0) return `no cargo ship at ${regionNameOf(portRegionId)} can make this crossing and none spare can: build a Cog (Harbor and Shipbuilding) on this coast`;
   const when = soonest < 1 ? `${Math.max(1, Math.round(soonest * 60))} min` : `${soonest.toFixed(1)} h`;
   return `no cargo ships at the port; ${sent.join(", ")} sailing in, first in about ${when}`;
 }

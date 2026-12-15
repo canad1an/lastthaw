@@ -879,7 +879,9 @@ async function scout(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publisher: Pu
 
   // The risk: in a held or garrisoned region each scout may be caught. Friends never catch you. The roll is seeded, so a replay agrees.
   const friendly = !!target.ownerPlayerId && (target.ownerPlayerId === army.playerId || (await areAllied(tx, m.id, army.playerId, target.ownerPlayerId)));
-  const sent = sumUnits(army.units);
+  // Ships that carried the scouts over wait off the coast: only the scouts ashore can be caught, and the ships sail home either way.
+  const { ships, rest: ashore } = splitNaval(army.units);
+  const sent = sumUnits(ashore);
   let caught = 0;
   if (!friendly && sent > 0) {
     let watchtower = effectsOf(target.buildings).watchtower;
@@ -911,15 +913,16 @@ async function scout(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publisher: Pu
     await appendRegionNote(tx, m, army.playerId, army.targetRegionId, at, `${sent === 1 ? "A scout" : `${sent} scouts`} sent here never returned.`);
     if (target.ownerPlayerId) await notify(tx, m.id, target.ownerPlayerId, "scout", `${sent === 1 ? "An enemy scout" : `${sent} enemy scouts`} from ${scoutName} ${sent === 1 ? "was" : "were"} caught in ${name}`, { regionId: army.targetRegionId, caught: sent });
     await tx.insert(events).values({ matchId: m.id, at, kind: "scout.caught", payload: { playerId: army.playerId, regionId: army.targetRegionId, caught: sent, ownerPlayerId: target.ownerPlayerId } });
-    await tx.update(armies).set({ status: "done", units: {} }).where(eq(armies.id, army.id));
+    if (sumUnits(ships) > 0) await sendHome(tx, m, army, at, ships, {});
+    else await tx.update(armies).set({ status: "done", units: {} }).where(eq(armies.id, army.id));
     after(() => publisher.toPlayer(m.id, pid, "army.arrived", { armyId: army.id }));
     return;
   }
-  const survivors: UnitCounts = {};
+  const survivors: UnitCounts = { ...ships };
   if (caught > 0) {
-    // Losses come off the party; the report is filed by whoever got through.
+    // Losses come off the party ashore; the report is filed by whoever got through.
     let left = caught;
-    for (const [id, q] of Object.entries(army.units)) {
+    for (const [id, q] of Object.entries(ashore)) {
       const take = Math.min(q, left);
       left -= take;
       if (q - take > 0) survivors[id] = q - take;

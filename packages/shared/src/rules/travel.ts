@@ -152,12 +152,6 @@ export function airRoute(from: string, to: string): Route {
   return { path: [from, to], cost: distanceKm(from, to), usesSea: false };
 }
 
-/** The longest sea lane a group may cross, in km, when it holds a short-lane boat; null when nothing limits it. */
-export function laneLimitKm(units: Record<string, number>): number | null {
-  for (const [id, n] of Object.entries(units)) if (n > 0 && unitById.get(id)?.shortLanes) return balance.travel.canoeMaxLaneKm;
-  return null;
-}
-
 /** True when every unit in the group is a land hauler: a convoy, which waystations serve; a single soldier along makes it an army. */
 /**
  * How a convoy's pace changes with the track: for a convoy with a unit that runs at full speed only on track (the
@@ -260,11 +254,10 @@ export function seaLegsOf(path: readonly string[]): string[] {
 }
 
 /**
- * A voyage: the shortest way by sea alone from one coast to another, lane to lane along the coasts, using only lanes
- * no longer than `maxLaneKm` (a canoe's limit; Infinity for a cog). Each lane costs its length at the sea factor,
+ * A voyage: the shortest way by sea alone from one coast to another, lane to lane along the coasts. Each lane costs its length at the sea factor,
  * cheaper with a harbour at one or both of its ends. Null when no such chain of lanes exists.
  */
-export function seaPath(from: string, to: string, maxLaneKm: number, harbors?: ReadonlySet<string>): Route | null {
+export function seaPath(from: string, to: string, harbors?: ReadonlySet<string>): Route | null {
   if (from === to) return null;
   const t = balance.travel;
   const laneCost = (a: string, b: string, km: number) => {
@@ -297,7 +290,6 @@ export function seaPath(from: string, to: string, maxLaneKm: number, harbors?: R
       const leaving = r.laneCoasts?.[n] ?? -1;
       if (arrived !== -1 && leaving !== -1 && leaving !== arrived) continue;
       const km = distanceKm(id, n);
-      if (km > maxLaneKm) continue;
       const next = stateKey(n, regionById(n)?.laneCoasts?.[id] ?? -1);
       const d = best + laneCost(id, n, km);
       if (d < (dist.get(next) ?? Infinity)) { dist.set(next, d); prev.set(next, cur); }

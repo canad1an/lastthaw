@@ -308,20 +308,15 @@ describe("waystations", () => {
   });
 });
 
-import { laneLimitKm } from "../src/rules/travel.js";
 import { availableUnits } from "../src/rules/buildings.js";
 
-describe("canoes", () => {
-  it("keep a crossing to the short lanes, while ships and land units are free", () => {
-    expect(laneLimitKm({ canoe: 1, settler: 5 })).toBe(balance.travel.canoeMaxLaneKm);
-    expect(laneLimitKm({ galley: 1 })).toBeNull();
-    expect(laneLimitKm({ warrior: 3 })).toBeNull();
-  });
+describe("ships", () => {
   it("stay trainable beside bigger land haulers: boats are their own ladder", () => {
-    const ids = availableUnits(2, new Set(["sailing", "wagon_building", "shipbuilding"])).map((u) => u.id);
-    expect(ids).toContain("canoe");
+    const ids = availableUnits(3, new Set(["sailing", "wagon_building", "shipbuilding"])).map((u) => u.id);
+    expect(ids).toContain("cog");
     expect(ids).toContain("wagon");
     expect(ids).not.toContain("caravan");
+    expect(unitById.has("canoe")).toBe(false);
   });
 });
 
@@ -365,27 +360,23 @@ describe("voyages", () => {
     expect(risky.cost).toBeGreaterThanOrEqual(plain.cost - 1e-6);
   });
 
-  it("chain lanes along the coast, each within the ship's limit, and refuse what no chain reaches", () => {
-    const limit = balance.travel.canoeMaxLaneKm;
-    // Somewhere on the map two coasts have no short lane between them but a chain of short lanes along the coast.
+  it("chain lanes along the coast between coasts no single lane joins", () => {
+    // Somewhere on the map two coasts have no lane between them but a chain of lanes along the coast.
     let found: { a: string; b: string } | null = null;
     for (const a of allRegions()) {
       if (!a.coastal) continue;
       for (const b of allRegions()) {
         if (b === a || !b.coastal || a.seaRoutes.includes(b.id)) continue;
-        const p = seaPath(a.id, b.id, limit);
+        const p = seaPath(a.id, b.id);
         if (p && p.path.length >= 3) { found = { a: a.id, b: b.id }; break; }
       }
       if (found) break;
     }
-    expect(found, "two coasts joined by a chain of short lanes but no single one").toBeTruthy();
-    const voyage = seaPath(found!.a, found!.b, limit)!;
+    expect(found, "two coasts joined by a chain of lanes but no single one").toBeTruthy();
+    const voyage = seaPath(found!.a, found!.b)!;
     expect(voyage.usesSea).toBe(true);
-    for (let i = 1; i < voyage.path.length; i++) expect(distanceKm(voyage.path[i - 1]!, voyage.path[i]!)).toBeLessThanOrEqual(limit);
-    expect(seaPath(found!.a, found!.b, 10)).toBeNull();
-    // Japan sits beyond every canoe lane: a cog's voyage exists, a canoe's does not.
-    expect(seaPath("kr-south-korea", "jp-japan", Infinity)).not.toBeNull();
-    expect(seaPath("kr-south-korea", "jp-japan", limit)).toBeNull();
+    for (let i = 1; i < voyage.path.length; i++) expect(regionById(voyage.path[i - 1]!)!.seaRoutes).toContain(voyage.path[i]);
+    expect(seaPath("kr-south-korea", "jp-japan")).not.toBeNull();
     // A chain of lanes is one voyage for the goods: the hand-over is at the near harbour, the hop its far end.
     const hop = nextHopTo(found!.a, found!.b);
     expect(hop).not.toBeNull();
@@ -418,16 +409,16 @@ describe("voyages", () => {
         if (inCoast !== undefined && outCoast !== undefined) expect(inCoast, `${r.name} crossed from one coast to another`).toBe(outCoast);
       }
     };
-    const suez = seaPath("sa-al-madinah", "sy-syria", Infinity);
+    const suez = seaPath("sa-al-madinah", "sy-syria");
     expect(suez).not.toBeNull();
     check(suez!.path);
     expect(suez!.path.length).toBeGreaterThan(8);
-    const long = seaPath("mz-niassa", "ga-gabon", Infinity);
+    const long = seaPath("mz-niassa", "ga-gabon");
     expect(long).not.toBeNull();
     check(long!.path);
     // The Atlantic has crossings of its own: West Africa to Brazil is a short hop over open sea, not the long way by
     // Iceland and Greenland round the rim of the ocean.
-    const atlantic = seaPath("ga-gabon", "br-paraiba", Infinity);
+    const atlantic = seaPath("ga-gabon", "br-paraiba");
     expect(atlantic).not.toBeNull();
     expect(atlantic!.path.length).toBeLessThanOrEqual(6);
     expect(atlantic!.path.some((id) => id === "is-iceland" || id.startsWith("gl-"))).toBe(false);

@@ -130,8 +130,6 @@ export interface UnitDef {
   hauler?: boolean;
   /** A ship: sails one sea lane at a time between coasts, fights other ships on the lane, built only where there is a Harbor. */
   naval?: boolean;
-  /** A small boat: keeps to sea lanes no longer than balance.travel.canoeMaxLaneKm. */
-  shortLanes?: boolean;
   /** Aircraft: flies straight between any two regions within rangeKm of its Airfield, over land, sea and terrain alike, never mixed with ground units. */
   air?: boolean;
   rangeKm?: number;
@@ -261,7 +259,6 @@ export const UNITS: readonly UnitDef[] = [
   { id: "legionary", name: "Legionary", age: 3, description: "Disciplined heavy infantry.", attack: 15, defense: 15, speed: 6, carry: 30, cost: { food: 90, iron: 8 }, baseSeconds: 240, requires: "drill" },
   { id: "cataphract", name: "Cataphract", age: 3, description: "Armoured horse and rider.", attack: 20, defense: 12, speed: 12, carry: 50, cost: { food: 150, iron: 10, horses: 1 }, baseSeconds: 360, requires: "drill", needsResource: "horses" },
   { id: "ballista", name: "Ballista", age: 3, description: "Precise siege engine.", attack: 28, defense: 4, speed: 3, carry: 0, cost: { wood: 350, iron: 15 }, baseSeconds: 480, requires: "engineering", breach: 1.5 },
-  { id: "canoe", name: "Canoe", age: 1, description: "Dugouts and rafts along the coast: carries a scout, a few settlers or a small load across a short lane. No harbour needed, but no open sea either.", attack: 0, defense: 1, speed: 10, carry: 100, cost: { wood: 80, food: 20 }, baseSeconds: 240, requires: "sailing", naval: true, hauler: true, shortLanes: true },
   { id: "galley", name: "Galley", age: 2, description: "Oared warship. Escorts crossings and sinks what it meets on its lane.", attack: 20, defense: 15, speed: 12, carry: 400, cost: { wood: 400, food: 100 }, baseSeconds: 420, requires: "shipbuilding", naval: true, needsBuilding: "harbor" },
   // Medieval
   { id: "train", name: "Train", age: 5, description: "Iron rails and steam: carries eight caravans' worth on a trip that stays on track (between two regions with Roads), and runs three times as fast as a caravan there. A trip that leaves the track anywhere goes as a freight wagon off it and is loaded as one, carrying half. Convoys take whichever way is quickest, a longer one along the track if it is. Seats 100 soldiers or settlers: sent with them on a move or reinforcement, they ride at its pace.", attack: 0, defense: 1, speed: 24, seats: 100, offRailSpeed: 16, offRailCarry: 2000, carry: 4000, cost: { wood: 400, iron: 30 }, baseSeconds: 900, requires: "railways", civilian: true, hauler: true },
@@ -319,7 +316,7 @@ export const TECHS: readonly TechDef[] = [
   { id: "bronze_weapons", name: "Bronze weapons", age: 1, description: "Cast blades and spearheads for every soldier.", cost: {wood: 800, stone: 400, copper: 10}, baseSeconds: 1080, requires: ["copper_smelting"], effect: {attack: 0.1, defense: 0.05} },
   { id: "shield_wall", name: "Shield wall", age: 1, description: "Fight shoulder to shoulder.", cost: {wood: 1000, copper: 10}, baseSeconds: 1080, requires: ["bronze_weapons"], effect: {defense: 0.1} },
   { id: "herbal_medicine", name: "Herbal medicine", age: 1, description: "Fewer die young: people grow faster.", cost: {food: 1500, wood: 500}, baseSeconds: 900, effect: {growth: 0.2, plagueResist: 0.5} },
-  { id: "sailing", name: "Sailing", age: 1, description: "Rafts, dugouts and sails along the coast: launches the Canoe, which crosses short lanes with a scout, a few settlers or a small load. Leads to Shipbuilding.", cost: {wood: 1200, food: 400}, baseSeconds: 900, requires: ["fishing_nets"] },
+  { id: "sailing", name: "Sailing", age: 1, description: "Rafts, dugouts and sails along the coast: the first step to the sea. Leads to Shipbuilding.", cost: {wood: 1200, food: 400}, baseSeconds: 900, requires: ["fishing_nets"] },
   { id: "surveying", name: "Surveying", age: 1, description: "Measure the land: leads to Engineering.", cost: {stone: 1000, wood: 600}, baseSeconds: 1080, requires: ["writing", "road_building"] },
   { id: "iron_working", name: "Iron working", age: 1, description: "Smelt iron. Enters the Iron Age.", cost: {wood: 5000, stone: 3000, copper: 40}, baseSeconds: 14400, requires: ["mining", "copper_smelting"], advancesTo: 2, earliestDay: 2 },
   // Iron

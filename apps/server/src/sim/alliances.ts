@@ -42,7 +42,7 @@ export async function landableFor(db: Tx | Db, matchId: string, playerId: string
 }
 
 /**
- * Whether the player has cargo ships (canoes, cogs and their successors) anywhere at home: only then do goods take
+ * Whether the player has cargo ships (cogs and their successors) anywhere at home: only then do goods take
  * ship over a land route that crosses strangers' country, since without ships they would wait at the harbour forever.
  */
 export async function sailsFor(db: Tx | Db, matchId: string, playerId: string): Promise<boolean> {

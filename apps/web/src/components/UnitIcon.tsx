@@ -4,7 +4,7 @@ import { UNIT_PICTURES } from "./unitPictures.js";
 /**
  * One pictogram per unit, drawn as strokes and a few filled shapes in a 24 x 24 box, in the current text colour.
  * The same drawings go on the map markers (dark on the marker's disc) and beside every unit name in the panels,
- * so a canoe looks like a canoe wherever it is, a settler like someone with a bindle, an archer like a bow.
+ * so a cog looks like a cog wherever it is, a settler like someone with a bindle, an archer like a bow.
  */
 interface Stroke {
   d: string;
@@ -65,7 +65,6 @@ const GLYPHS: Record<string, Stroke[]> = {
   train: [{ d: "M3 12h12v6.5H3z", f: true }, { d: "M15 9h5.5v9.5H15z", f: true }, { d: "M6 12V6.5h3.5V12", f: true }, { d: "M5.5 20.5a1.8 1.8 0 1 0 0.01 0" }, { d: "M11 20.5a1.8 1.8 0 1 0 0.01 0" }, { d: "M17.5 20.5a1.8 1.8 0 1 0 0.01 0" }, { d: "M8 4.5c1.5-1 3-1 4.5 0", w: 1.2 }],
   lorry: [{ d: "M2.5 8h12.5v10H2.5z", f: true }, { d: "M15 10.5h4.5l2.5 3.5v4H15z", f: true }, { d: "M6 20a2.3 2.3 0 1 0 0.01 0" }, { d: "M17.5 20a2.3 2.3 0 1 0 0.01 0" }],
   // Boats.
-  canoe: [{ d: "M2.5 13.5c3 4.5 16 4.5 19 0", w: 2 }, { d: "M2.5 13.5c3-1.3 16-1.3 19 0" }, { d: "M11 5.5l4 9.5" }, { d: "M9.6 5.9l2.8-1.2", w: 2.6 }],
   galley: [{ d: "M3 13.5h18l-3 5.5H6z", f: true }, { d: "M6.5 13.5l-2 4" }, { d: "M10.5 13.5l-2 4" }, { d: "M14.5 13.5l-2 4" }, { d: "M18.5 13.5l-2 4" }, { d: "M12 13.5V3.5" }, { d: "M12 4.5l5.5 6.5H12z", f: true }],
   cog: [{ d: "M4 13h16l-2.5 6.5h-11z", f: true }, { d: "M12 13V3" }, { d: "M7.5 4.5h9v6.5h-9z", f: true }],
   ironclad: [{ d: "M2.5 14.5h19l-2.5 5h-14z", f: true }, { d: "M8 14.5v-4.5h8v4.5", f: true }, { d: "M11 10V5.5h2.5V10", f: true }, { d: "M12.5 4.5c1.5-1 2.5-1.5 3.5-2.5", w: 1.3 }, { d: "M16 12h4" }],

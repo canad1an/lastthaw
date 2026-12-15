@@ -72,8 +72,8 @@ function score(id: string, n: number): number {
 }
 
 /**
- * The kind that stands for a convoy on the map. What carries the rest wins: a ship if any ship is in it (a canoe with
- * five settlers is a canoe), else an aircraft; otherwise the most numerous kind.
+ * The kind that stands for a convoy on the map. What carries the rest wins: a ship if any ship is in it (a cog with
+ * five settlers is a cog), else an aircraft; otherwise the most numerous kind.
  */
 export function leadUnit(units: Record<string, number>): string | null {
   const kinds = kindsOf(units);
