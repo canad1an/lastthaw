@@ -9,7 +9,8 @@ import { matchNow } from "../sim/clock.js";
 import { httpError } from "../sim/commands.js";
 import { areAllied } from "../sim/alliances.js";
 import { dispatchRoute } from "../sim/trade.js";
-import { regionParams, routeParams } from "./params.js";
+import { idParams, regionParams, routeParams } from "./params.js";
+import { z } from "zod";
 
 /** Automated caravan routes between a player's regions (or to an ally's). */
 export async function tradeRouteRoutes(app: FastifyInstance, opts: { db: Db; publisher: Publisher }) {
@@ -84,6 +85,17 @@ export async function tradeRouteRoutes(app: FastifyInstance, opts: { db: Db; pub
   });
 
   /** Edit a route's destination, load, caravans or schedule. */
+  /** Where full regions send their overflow: the capital (the default) or the emptiest region of the player's it can reach. */
+  app.post("/api/matches/:id/overflow", async (req) => {
+    const user = requireUser(req);
+    const { id: matchId } = idParams.parse(req.params);
+    const { to } = z.object({ to: z.enum(["capital", "neediest"]) }).parse(req.body);
+    const { p } = await ctx(matchId, user.id);
+    await db.update(players).set({ overflowTo: to }).where(eq(players.id, p.id));
+    await publisher.toPlayer(matchId, p.id, "region.updated", { regionId: p.capitalRegionId });
+    return { overflowTo: to };
+  });
+
   app.patch("/api/matches/:id/routes/:routeId", async (req) => {
     const user = requireUser(req);
     const { id: matchId, routeId } = routeParams.parse(req.params);

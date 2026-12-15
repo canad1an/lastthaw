@@ -496,8 +496,9 @@ function regionNameOf(id: string): string {
 }
 
 /**
- * Overflow to the capital: a region whose food, wood or stone has reached its
- * storage cap sends `overflowShare` of that cap to the owner's capital by caravan.
+ * Overflow: a region whose food, wood or stone has reached its storage cap sends `overflowShare` of that cap by caravan
+ * to the owner's capital, or, for a player who chose "neediest", to the emptiest region of theirs it can reach by land
+ * (only what fits there; the capital when every region is at least half full).
  * One overflow convoy per region at a time and at most one every `overflowEveryHours`;
  * idle caravans are fetched from elsewhere when the region has none.
  */
@@ -527,17 +528,31 @@ export async function runOverflow(db: Db, publisher: Publisher, log: pino.Logger
       const [cap] = capRow ? [capRow] : await db.select().from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, capital))).limit(1);
       if (!cap || cap.ownerPlayerId !== p.id || cap.frozenAt) continue;
       let ctx: CommandContext | null = null;
+      // Every region of theirs as it stands now, so "neediest" can weigh them; deliveries made this pass are added in.
+      const stores = new Map<string, { stock: Record<string, number>; cap: Record<string, number> }>();
+      if (p.overflowTo === "neediest") {
+        for (const r of [...rows.filter((x) => x.ownerPlayerId === p.id), cap]) {
+          const { economy } = projectRegion(r, now, m.speed);
+          stores.set(r.regionId, { stock: { food: economy.food, wood: economy.wood, stone: economy.stone }, cap: { ...economy.storage } });
+        }
+      }
       for (const row of rows) {
         if (row.ownerPlayerId !== p.id || busy.has(row.regionId)) continue;
         const { economy } = projectRegion(row, now, m.speed);
-        const cargo: Record<string, number> = {};
+        let cargo: Record<string, number> = {};
         for (const res of ["food", "wood", "stone"] as const) {
           if (economy[res] >= economy.storage[res] * 0.98) cargo[res] = Math.floor(economy.storage[res] * balance.trade.overflowShare);
+        }
+        if (Object.values(cargo).reduce((a, b) => a + b, 0) < 1) continue;
+        let dest = capital;
+        if (p.overflowTo === "neediest") {
+          const pick = neediestFor(row.regionId, cargo, stores);
+          if (pick) ({ dest, cargo } = pick);
         }
         const total = Object.values(cargo).reduce((a, b) => a + b, 0);
         if (total < 1) continue;
         ctx ??= await contextFor(db, m, p);
-        const kind = bestHauler(row.units, regionById(row.regionId)?.seaRoutes.includes(capital) ?? false);
+        const kind = bestHauler(row.units, regionById(row.regionId)?.seaRoutes.includes(dest) ?? false);
         const per = haulerCarry(kind ?? "caravan", ctx.techs);
         const need = Math.ceil(total / per);
         const home = kind ? (row.units[kind] ?? 0) : 0;
@@ -552,7 +567,9 @@ export async function runOverflow(db: Db, publisher: Publisher, log: pino.Logger
             const f = (n * per) / total;
             for (const k of Object.keys(cargo)) cargo[k] = Math.floor(cargo[k]! * f);
           }
-          await sendArmy(ctx, row.regionId, { mission: "transport", targetRegionId: capital, units: { [kind]: n }, people: 0, cargo });
+          await sendArmy(ctx, row.regionId, { mission: "transport", targetRegionId: dest, units: { [kind]: n }, people: 0, cargo });
+          const there = stores.get(dest);
+          if (there) for (const [k, v] of Object.entries(cargo)) there.stock[k] = (there.stock[k] ?? 0) + v;
           busy.add(row.regionId);
           sent += 1;
           await publisher.toPlayer(m.id, p.id, "army.sent", { overflowFrom: row.regionId });
@@ -564,6 +581,35 @@ export async function runOverflow(db: Db, publisher: Publisher, log: pino.Logger
     }
   }
   return sent;
+}
+
+/**
+ * The emptiest region (other than the source) for the goods overflowing, by how full it is of them on average, among
+ * those under `neediestBelow` full and joined to the source by land; nearer wins a tie. The load is cut to what fits
+ * there. Null when no region qualifies: the overflow goes to the capital as before.
+ */
+export function neediestFor(fromRegionId: string, cargo: Record<string, number>, stores: Map<string, { stock: Record<string, number>; cap: Record<string, number> }>): { dest: string; cargo: Record<string, number> } | null {
+  const kinds = Object.keys(cargo).filter((k) => (cargo[k] ?? 0) > 0);
+  let best: { dest: string; score: number } | null = null;
+  for (const [id, s] of stores) {
+    if (id === fromRegionId || kinds.length === 0) continue;
+    const fill = kinds.reduce((a, k) => a + (s.stock[k] ?? 0) / Math.max(1, s.cap[k] ?? 0), 0) / kinds.length;
+    if (fill >= balance.trade.neediestBelow) continue;
+    // A small pull towards nearer regions breaks ties without outweighing a real difference in need.
+    const score = fill + distanceKm(fromRegionId, id) / 100_000;
+    if (best && score >= best.score) continue;
+    if (!findRoute(fromRegionId, id, false)) continue;
+    best = { dest: id, score };
+  }
+  if (!best) return null;
+  const s = stores.get(best.dest)!;
+  const fits: Record<string, number> = {};
+  for (const k of kinds) {
+    const room = Math.floor(Math.max(0, (s.cap[k] ?? 0) - (s.stock[k] ?? 0)));
+    const n = Math.min(cargo[k]!, room);
+    if (n > 0) fits[k] = n;
+  }
+  return Object.keys(fits).length ? { dest: best.dest, cargo: fits } : null;
 }
 
 /** Whether a train convoy's way from `from` to `to` leaves the track anywhere: then it is loaded as freight wagons. */

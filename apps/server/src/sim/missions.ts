@@ -797,7 +797,9 @@ async function handOver(tx: Tx, m: MatchRow, playerId: string, r: { id: string; 
  */
 async function carryOverflowOn(tx: Tx, m: MatchRow, army: ArmyRow, at: Date): Promise<boolean> {
   if (!balance.trade.overflowToCapital || haulerCount(army.units) === 0) return false;
-  const [p] = await tx.select({ capital: players.capitalRegionId }).from(players).where(eq(players.id, army.playerId)).limit(1);
+  const [p] = await tx.select({ capital: players.capitalRegionId, overflowTo: players.overflowTo }).from(players).where(eq(players.id, army.playerId)).limit(1);
+  // Players who send overflow to their neediest region leave it to the overflow pass, which weighs every region.
+  if (p?.overflowTo === "neediest") return false;
   const capital = p?.capital;
   if (!capital || capital === army.targetRegionId) return false;
   const [row] = await tx.select().from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, army.targetRegionId))).limit(1);

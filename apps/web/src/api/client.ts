@@ -115,6 +115,7 @@ export const api = {
     request<{ ok: true }>("PATCH", `/api/matches/${id}/routes/${routeId}`, body),
   toggleRoute: (id: string, routeId: string) => request<{ ok: true; enabled: boolean }>("POST", `/api/matches/${id}/routes/${routeId}/toggle`, {}),
   deleteRoute: (id: string, routeId: string) => request<{ ok: true }>("DELETE", `/api/matches/${id}/routes/${routeId}`),
+  setOverflow: (id: string, to: "capital" | "neediest") => request<{ overflowTo: string }>("POST", `/api/matches/${id}/overflow`, { to }),
   runRoute: (id: string, routeId: string) => request<{ ok: true; result: string }>("POST", `/api/matches/${id}/routes/${routeId}/run`, {}),
   evacuate: (id: string, regionId: string, toRegionId: string) =>
     request<{ ok: true; armyId: string; arrivesAt: string; people: number; units: Record<string, number>; cargo: Record<string, number>; leftBehind: number }>("POST", `/api/matches/${id}/regions/${regionId}/evacuate`, { toRegionId }),

@@ -195,6 +195,8 @@ export const players = pgTable(
     lastStandAt: timestamp("last_stand_at", { withTimezone: true }),
     name: text("name").notNull(),
     capitalRegionId: text("capital_region_id"),
+    /** Where a full region's overflow goes: "capital" (all roads lead to Rome) or "neediest" (the emptiest region of yours it can reach). */
+    overflowTo: text("overflow_to").$type<"capital" | "neediest">().notNull().default("capital"),
     age: integer("age").notNull().default(0),
     score: integer("score").notNull().default(0),
     protectionUntil: timestamp("protection_until", { withTimezone: true }),

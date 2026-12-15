@@ -134,7 +134,7 @@ const ADVANCED: Array<{ title: string; body: React.ReactNode }> = [
         </p>
         <p className="mt-2">
           Storage caps a region at {eco.baseStorage.food} food, {eco.baseStorage.wood} wood and {eco.baseStorage.stone} stone before Storehouses; the capital holds {eco.capitalStorageMult} times that. In games created after the economy update each level of a Storehouse, Granary or Market adds more than the one before ({pct(eco.storageLevelGrowth)} of its first level more each time), so a level 10 Storehouse holds about {Math.round(1 + 0.5 * (10 + (eco.storageLevelGrowth * 10 * 9) / 2))} times the base. A full region
-          sends {pct(balance.trade.overflowShare)} of its cap to the capital by caravan on its own.
+          sends {pct(balance.trade.overflowShare)} of its cap to the capital by caravan on its own: all roads lead to the capital. To spread it out instead, set Overflow to "neediest region" under Trade Routes: a full region then sends to your emptiest region it can reach by land (only what fits there), and to the capital when every region is at least {pct(balance.trade.neediestBelow)} full.
         </p>
       </>
     ),

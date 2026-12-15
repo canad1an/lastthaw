@@ -241,6 +241,8 @@ export const balance = {
     overflowShare: 0.5,
     /** A region sends at most one overflow convoy per this many game hours, so the stores go in a few big loads instead of a stream of small ones. */
     overflowEveryHours: 8,
+    /** A player sending overflow to the "neediest" region only sends it to a region less than this full (on average, of the goods sent); else to the capital. */
+    neediestBelow: 0.5,
     /**
      * Finishing one of these techs rebuilds the whole land fleet (every lesser hauler, at home or on the road) as the
      * named kind: the hauler ladder, one step an age from the Bronze Age on.

@@ -1,0 +1,1 @@
+ALTER TABLE "players" ADD COLUMN "overflow_to" text DEFAULT 'capital' NOT NULL;

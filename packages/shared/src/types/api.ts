@@ -644,6 +644,8 @@ export const matchStateView = z.object({
     playerId: z.string(),
     name: z.string(),
     capitalRegionId: z.string().nullable(),
+    /** Where full regions send their overflow: the capital, or the emptiest region of mine it can reach. */
+    overflowTo: z.enum(["capital", "neediest"]).default("capital"),
     protectionUntil: z.string().nullable(),
     age: z.number(),
     techs: z.array(z.string()),

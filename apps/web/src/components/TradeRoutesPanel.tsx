@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { regionById, type MatchStateView } from "@lastthaw/shared";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { balance, regionById, type MatchStateView } from "@lastthaw/shared";
+import { api, keys } from "../api/client.js";
 import { Card, CardHeader } from "./ui.js";
 import { RoutesTab } from "./RoutesTab.js";
 
@@ -14,6 +16,11 @@ export function TradeRoutesPanel({ matchId, state, selectedRegionId, clockOffset
   const from = state.owned.find((o) => o.regionId === fromId) ?? state.owned[0];
   const caravansTotal = state.owned.reduce((a, o) => a + (o.units.caravan ?? 0), 0);
   const inFlight = state.armies.filter((a) => a.mission === "transport").length;
+  const qc = useQueryClient();
+  const overflow = useMutation({
+    mutationFn: (to: "capital" | "neediest") => api.setOverflow(matchId, to),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.matchState(matchId) }),
+  });
 
   return (
     <Card className="space-y-2">
@@ -27,6 +34,13 @@ export function TradeRoutesPanel({ matchId, state, selectedRegionId, clockOffset
       </CardHeader>
       {open && (
         <>
+          <label className="grid grid-cols-[5rem_1fr] items-center gap-2 text-sm" title={`A region whose food, wood or stone is full sends ${Math.round(balance.trade.overflowShare * 100)}% of its cap away by caravan. "Neediest region" sends it to your emptiest region it can reach by land (only what fits there), or the capital when every region is at least ${Math.round(balance.trade.neediestBelow * 100)}% full.`}>
+            <span className="text-slate-400">Overflow</span>
+            <select value={state.me.overflowTo} disabled={overflow.isPending} onChange={(e) => overflow.mutate(e.target.value as "capital" | "neediest")} className="rounded border border-slate-700 bg-slate-900 px-2 py-1">
+              <option value="capital">To the capital</option>
+              <option value="neediest">To the neediest region</option>
+            </select>
+          </label>
           {state.owned.length > 0 && from ? (
             <>
               <label className="grid grid-cols-[5rem_1fr] items-center gap-2 text-sm">
