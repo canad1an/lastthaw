@@ -71,4 +71,4 @@ Use two browser profiles (or a private window) for two accounts. Verification li
 ## Deploy
 
 See [deploy/lightsail.md](deploy/lightsail.md). `bash deploy/push.sh` pushes `main` to the dedicated
-Lightsail box and redeploys.
+Lightsail box, redeploys, then pushes `main` to GitHub.

@@ -31,7 +31,8 @@ bash deploy/push.sh
 
 That pushes `main` to the server and runs `deploy/deploy.sh` there, which pulls, builds the
 images, applies migrations and restarts `api`, `worker`, `web` and `caddy`. Caddy obtains the
-TLS certificate for lastthaw.com automatically.
+TLS certificate for lastthaw.com automatically. Once the deploy succeeds the script also pushes `main` to
+GitHub (`origin`); if only that push fails it prints a warning and the site stays deployed.
 
 ## Processes
 
