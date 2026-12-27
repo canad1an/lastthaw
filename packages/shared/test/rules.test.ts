@@ -426,7 +426,7 @@ describe("voyages", () => {
   });
 });
 
-import { carriersOf, isAirlift, ridersOf, seatsOf } from "../src/rules/travel.js";
+import { carriersOf, isAirlift, isTroopCarrier, ridersOf, seatsOf } from "../src/rules/travel.js";
 
 describe("riding", () => {
   it("soldiers who all have a seat go at the carriers' pace; one too many and the column marches", () => {
@@ -440,6 +440,8 @@ describe("riding", () => {
     // A caravan along holds the riders back to its pace.
     expect(armySpeed({ lorry: 1, caravan: 1, warrior: 5 })).toBe(unitById.get("caravan")!.speed);
     expect(carriersOf({ lorry: 1 })).toBeNull();
+    // Only land haulers with seats take an attack along.
+    expect(["train", "lorry", "caravan", "wagon", "freight_wagon", "transport_plane", "cog", "rifleman"].filter(isTroopCarrier)).toEqual(["train", "lorry"]);
     // Soldiers aboard a train go at freight-wagon pace off the track, as the train does.
     expect(paceFor({ train: 1, warrior: 50 })?.(false)).toBeGreaterThan(1);
     expect(paceFor({ train: 1, warrior: 101 })).toBeUndefined();

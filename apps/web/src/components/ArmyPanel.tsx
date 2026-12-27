@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { armySpeed, balance, ridersOf, seatsOf, carriersOf, regionById, unitById, formatCountdown, type MatchStateView, type MissionKind, type OwnedRegionView, missionLabel } from "@lastthaw/shared";
+import { armySpeed, balance, isTroopCarrier, ridersOf, seatsOf, carriersOf, regionById, unitById, formatCountdown, type MatchStateView, type MissionKind, type OwnedRegionView, missionLabel } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
 import { play } from "../audio/sound.js";
 import { Button, Card, ErrorText, fmt } from "./ui.js";
@@ -74,7 +74,16 @@ export function SendArmy({
   const settlersHome = owned.units.settler ?? 0;
   const settleOk = mission !== "settle" || (settlers >= balance.settle.settlersRequired && Object.keys(chosen).every((id) => id === "settler"));
   const conquerOk = mission !== "conquer" || (settlers >= balance.conquest.occupiersRequired && Object.keys(chosen).some((id) => id !== "settler"));
-  const canSend = !!target && target !== owned.regionId && Object.keys(chosen).length > 0 && settleOk && conquerOk;
+  const attack = mission === "raid" || mission === "conquer";
+  // What this mission cannot take along, said before Send rather than after it.
+  const barred = Object.keys(chosen).filter((id) => {
+    const u = unitById.get(id);
+    if (!u?.hauler || u.air || u.naval) return false;
+    if (attack) return !isTroopCarrier(id);
+    return mission === "scout" || mission === "settle" || mission === "expedition" || mission === "airstrike" || mission === "patrol";
+  });
+  const noFighters = attack && Object.keys(chosen).some(isTroopCarrier) && Object.keys(chosen).every((id) => id === "settler" || isTroopCarrier(id));
+  const canSend = barred.length === 0 && !noFighters && !!target && target !== owned.regionId && Object.keys(chosen).length > 0 && settleOk && conquerOk;
 
   return (
     <div className="space-y-3 text-sm">
@@ -98,15 +107,21 @@ export function SendArmy({
           {picking ? "Click the map..." : "Pick target"}
         </Button>
       </div>
-      {route.data?.seconds !== undefined && (
+      {route.data?.seconds !== undefined && barred.length === 0 && (
         <p className="text-xs text-slate-400">
           Travel: {formatCountdown(route.data.seconds)} · {route.data.path!.length - 1} legs{route.data.usesSea ? " · by sea" : ""}
         </p>
       )}
-      {seatsOf(chosen) > 0 && ridersOf(chosen) > 0 && (
+      ''{barred.length > 0 && (
+        <p className="text-xs text-amber-300">
+          {barred.map((id) => `${unitById.get(id)?.name ?? id}s`).join(" and ")} cannot go on this mission{attack ? "; only Trains and Trucks carry an attack" : ""}. Leave them behind.
+        </p>
+      )}
+      {noFighters && <p className="text-xs text-amber-300">Trains and Trucks do not fight: add soldiers.</p>}
+      {barred.length === 0 && seatsOf(chosen) > 0 && ridersOf(chosen) > 0 && (
         <p className={`text-xs ${carriersOf(chosen) ? "text-emerald-300" : "text-amber-300"}`}>
           {carriersOf(chosen)
-            ? `${ridersOf(chosen)} of ${seatsOf(chosen)} seats taken: everyone rides${mission === "move" || mission === "reinforce" ? "" : " (on a move or reinforcement only)"}.`
+            ? `${ridersOf(chosen)} of ${seatsOf(chosen)} seats taken: everyone rides${attack ? ", and the carriers wait out the fight" : ""}.`
             : `${ridersOf(chosen)} riders for ${seatsOf(chosen)} seats: not everyone fits, so the column marches at foot pace.`}
         </p>
       )}

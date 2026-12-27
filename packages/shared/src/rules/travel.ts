@@ -112,6 +112,15 @@ export function seatsOf(units: Record<string, number>): number {
 }
 
 /**
+ * A land hauler with seats (Train, Truck): it may take an attack all the way to the target, where it waits behind the
+ * lines as settlers do. Haulers without seats never go along on an attack.
+ */
+export function isTroopCarrier(id: string): boolean {
+  const u = unitById.get(id);
+  return !!u?.hauler && !u.air && !u.naval && (u.seats ?? 0) > 0;
+}
+
+/**
  * The units that set a group's pace when its riders all fit aboard (haulers and aircraft only, every one of them,
  * so a caravan along still holds the column back); null when nobody rides or not everyone fits.
  */

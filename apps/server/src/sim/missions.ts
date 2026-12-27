@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { claimBounties } from "./objectives.js";
 import { tribeBattleTalk } from "./tribeVoice.js";
-import { balance, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost } from "@lastthaw/shared";
+import { balance, isTroopCarrier, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost } from "@lastthaw/shared";
 import { matchDayAt, matchNow } from "./clock.js";
 import { advisors, armies, battles, jobs, matchRegions, players, regionSightings, playerTechs, tradeRoutes, events } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
@@ -968,6 +968,8 @@ export interface BattleLive {
 export interface BattleOutcome {
   result: CombatResult;
   settlersAlong: number;
+  /** Trains and Trucks the attack rode in: out of the fight, home with the survivors or kept with a conquest. */
+  carriersAlong?: UnitCounts;
   seed: string;
   wallFull: number;
   wallBonus: number;
@@ -1026,7 +1028,11 @@ async function battle(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publisher: P
   const defenderTech = await ownerTechEffects(tx, target.ownerPlayerId);
   const seed = `${m.seed}:${army.id}:${at.getTime()}`;
   // Settlers travelling with a conquest wait behind the lines; they occupy if the battle is won and retreat with the survivors if it is lost.
-  const { settler: settlersAlong = 0, ...fighting } = army.units;
+  const { settler: settlersAlong = 0, ...marching } = army.units;
+  // The Trains and Trucks they rode in wait there too: they neither fight nor soak up losses.
+  const carriersAlong: UnitCounts = {};
+  const fighting: UnitCounts = {};
+  for (const [id, n] of Object.entries(marching)) (isTroopCarrier(id) ? carriersAlong : fighting)[id] = n;
   // Walls are near-impregnable to men alone; siege engines bring the wall bonus down. Techs and terrain always count.
   const wallFull = Object.keys(balance.combat.wallBreach).reduce((a, id) => a + (buildingById.get(id)?.effect.defense ?? 0) * (target.buildings[id] ?? 0), 0);
   const wallBonus = wallBonusAgainst(target.buildings, fighting);
@@ -1045,7 +1051,7 @@ async function battle(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publisher: P
     schedule,
     log: [],
   };
-  const outcome: BattleOutcome = { result, settlersAlong, seed, wallFull, wallBonus, siege: breachOf(fighting) };
+  const outcome: BattleOutcome = { result, settlersAlong, carriersAlong, seed, wallFull, wallBonus, siege: breachOf(fighting) };
   const roundMs = battleRoundMs();
   const [row] = await tx
     .insert(battles)
@@ -1089,7 +1095,7 @@ export async function playBattleRound(tx: Tx, m: MatchRow, job: JobRow, publishe
 /** The last round is over: losses, loot, conquest, the report, messages and notes, and the army's road home, exactly as a battle always ended. */
 async function finishBattle(tx: Tx, m: MatchRow, b: typeof battles.$inferSelect, army: ArmyRow, at: Date, publisher: Publisher, after: After): Promise<void> {
   const live = b.live as BattleLive;
-  const { result, settlersAlong, seed } = b.outcome as BattleOutcome;
+  const { result, settlersAlong, carriersAlong = {}, seed } = b.outcome as BattleOutcome;
   const target = await lockRegion(tx, m, army.targetRegionId, at);
   const region = regionById(army.targetRegionId)!;
   const defenderId = target.ownerPlayerId;
@@ -1135,6 +1141,7 @@ async function finishBattle(tx: Tx, m: MatchRow, b: typeof battles.$inferSelect,
   let conquered = false;
 
   if (result.attackerWon && army.mission === "raid") {
+    // What the soldiers carry off themselves; the trains and trucks brought them, they do not add to the loot.
     const capacity = carryCapacity(survivors);
     const unprotected: Record<string, number> = {};
     // Refused tribute is cause for war: double loot for a day.
@@ -1166,8 +1173,8 @@ async function finishBattle(tx: Tx, m: MatchRow, b: typeof battles.$inferSelect,
         ownerPlayerId: army.playerId,
         isCapital: false,
         conquered: true,
-        units: survivors,
-        popSoldiers: sumUnits(survivors),
+        units: addUnits(survivors, carriersAlong),
+        popSoldiers: sumUnits(survivors) + sumUnits(carriersAlong),
         popOccupiers: occupiers,
         loyalty: balance.conquest.startingLoyalty,
         assignment: { ...balance.start.assignment },
@@ -1217,10 +1224,10 @@ async function finishBattle(tx: Tx, m: MatchRow, b: typeof battles.$inferSelect,
   }
 
   if (conquered) {
-    await tx.update(armies).set({ status: "done", units: survivors }).where(eq(armies.id, army.id));
+    await tx.update(armies).set({ status: "done", units: addUnits(survivors, carriersAlong) }).where(eq(armies.id, army.id));
     if (defenderId) await handleRegionLost(tx, m, defenderId, army.targetRegionId, at, army.playerId);
   } else {
-    await sendHome(tx, m, army, at, settlersAlong > 0 ? { ...survivors, settler: settlersAlong } : survivors, { ...loot, people: army.cargo.people ?? 0 });
+    await sendHome(tx, m, army, at, addUnits(survivors, settlersAlong > 0 ? { ...carriersAlong, settler: settlersAlong } : carriersAlong), { ...loot, people: army.cargo.people ?? 0 });
   }
 
   const pid = army.playerId;

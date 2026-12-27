@@ -5,7 +5,7 @@
  * pays costs up front and returns what it created. Errors carry statusCode.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { availableUnits, armySpeed, balance, buildingBlockedBy, carryCapacity, buildingById, buildingCost, buildingSeconds, canAfford, effectsOf, findRoute, missingFor, realSeconds, regionById, techById, techCost, techSeconds, trainSeconds, travelSeconds, unitById, unitCost, type Cost, type MissionKind, caravanCarry, techEffectsOf, distanceKm, haulerCarry, HAULER_IDS, splitNaval, seaLegsOf, laneKey, laneName, resolveCombat, isAirGroup, airRangeKm, airRoute, nextHopTo, seaPath, isHaulerConvoy, paceFor, isAirlift, seatsOf, ridersOf, onTrack, friendlyWalk, reachableLevel, levelName } from "@lastthaw/shared";
+import { availableUnits, isTroopCarrier, armySpeed, balance, buildingBlockedBy, carryCapacity, buildingById, buildingCost, buildingSeconds, canAfford, effectsOf, findRoute, missingFor, realSeconds, regionById, techById, techCost, techSeconds, trainSeconds, travelSeconds, unitById, unitCost, type Cost, type MissionKind, caravanCarry, techEffectsOf, distanceKm, haulerCarry, HAULER_IDS, splitNaval, seaLegsOf, laneKey, laneName, resolveCombat, isAirGroup, airRangeKm, airRoute, nextHopTo, seaPath, isHaulerConvoy, paceFor, isAirlift, seatsOf, ridersOf, onTrack, friendlyWalk, reachableLevel, levelName } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { armies, battles, jobs, matchRegions, matches, messages, players, tradeRoutes, regionSightings, playerTechs } from "../db/schema.js";
 import { matchDayAt, matchNow } from "./clock.js";
@@ -422,8 +422,10 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
   if (body.mission === "airstrike" && !air) throw httpError(400, "only aircraft strike from the air");
   if (body.mission === "airstrike" && !Object.keys(units).some((id) => (unitById.get(id)?.attack ?? 0) >= 10)) throw httpError(400, "an airstrike needs bombers");
   if (air && body.people > 0) throw httpError(400, "aircraft carry goods, not people");
-  const civilians = Object.keys(units).filter((id) => unitById.get(id)?.civilian && !(body.mission === "conquer" && id === "settler"));
-  if ((HOSTILE.has(body.mission) || body.mission === "scout") && civilians.length) throw httpError(400, "caravans cannot raid, conquer or scout; settlers only go along to occupy a conquest");
+  const civilians = Object.keys(units).filter((id) => unitById.get(id)?.civilian && !(body.mission === "conquer" && id === "settler") && !((body.mission === "conquer" || body.mission === "raid") && isTroopCarrier(id)));
+  if ((HOSTILE.has(body.mission) || body.mission === "scout") && civilians.length) throw httpError(400, `${civilians.map((id) => `${unitById.get(id)?.name ?? id}s`).join(" and ")} cannot go on ${body.mission === "raid" ? "a raid" : body.mission === "conquer" ? "a conquest" : body.mission === "scout" ? "a scouting trip" : "an airstrike"}: only Trains and Trucks carry an attack, and settlers only go along to occupy a conquest`);
+  // The carriers and settlers stay out of the fight, so somebody has to be there to fight it.
+  if ((body.mission === "conquer" || body.mission === "raid") && Object.keys(units).every((id) => id === "settler" || isTroopCarrier(id))) throw httpError(400, "Trains and Trucks do not fight: send soldiers with them");
   // Scouts may ride aboard ships to cross a sea lane: the ships wait off the coast and bring them home. Nothing else goes along.
   if (body.mission === "scout" && !air) {
     if (Object.keys(units).some((id) => id !== balance.scoutUnit && !unitById.get(id)?.naval)) throw httpError(400, "only Scouts can scout an unknown region (ships may carry them across the sea); train some first");
