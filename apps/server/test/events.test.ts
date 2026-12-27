@@ -89,19 +89,11 @@ describe("world events", () => {
     expect(stateStorm.storms).toContain(capital);
     expect(stateStorm.owned.find((o) => o.regionId === capital)?.stormUntil).toBeTruthy();
 
-    // Give the player a far-north region with people, then run the day-30 ice step: a migrant column reaches the capital if it is within reach.
-    const cap = regionById(capital)!;
-    let north: string | null = null;
-    const ring1 = cap.neighbors;
-    const ring2 = [...new Set(ring1.flatMap((n) => regionById(n)!.neighbors))].filter((n) => n !== capital && !ring1.includes(n));
-    for (const id of [...ring1, ...ring2]) {
-      const r = regionById(id)!;
-      if (Math.abs(r.lat) > Math.abs(cap.lat)) {
-        north = id;
-        break;
-      }
-    }
-    expect(north, "a neighbour further from the equator").toBeTruthy();
+    // Give the player an empty region next door with people, then run an ice step that takes it: a migrant column reaches the
+    // capital. Any neighbour will do, since the step below pretends it lies at 89°; some capitals have none further from the equator.
+    const settled = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(eq(matchRegions.matchId, matchId))).map((r) => r.regionId));
+    const north = regionById(capital)!.neighbors.find((n) => !settled.has(n));
+    expect(north, "an empty region next to the capital").toBeTruthy();
     await db.transaction(async (tx) => {
       await foundCapital(tx, matchId, me!.id, north!, matchNow(m!));
       await tx.update(matchRegions).set({ isCapital: false, popWorkers: 100 }).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, north!)));
