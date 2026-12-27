@@ -85,7 +85,13 @@ export async function dispatchRoute(db: Db, m: MatchRow, p: PlayerRow, route: Tr
         .limit(1);
       if (pendingSettle.length === 0) {
         if (route.forJobId) {
-          await db.transaction((tx) => returnHeld(tx, m, route.toRegionId, [route.id]));
+          try {
+            await db.transaction((tx) => returnHeld(tx, m, route.toRegionId, [route.id], true));
+          } catch (err) {
+            // No room anywhere: the goods stay set aside on the route, and the next pass tries again.
+            if ((err as { statusCode?: number }).statusCode === 409) return "every store is full; the materials stay set aside until there is room";
+            throw err;
+          }
           return "destination is no longer yours; the materials went back on the shelf";
         }
         await db.delete(tradeRoutes).where(eq(tradeRoutes.id, route.id));

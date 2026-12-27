@@ -14,6 +14,7 @@ import { legSeconds } from "./legs.js";
 import { peaceBetween } from "./diplomacy.js";
 import { applyCost, settleAndLockRegion, stockOf, type MatchRegionRow, type Tx, waySetsFor, resourceMultOf, ownerTechEffects } from "./regions.js";
 import { recordSpend } from "./ledger.js";
+import { refundGoods } from "./refund.js";
 import { alliesOf, areAllied, landableFor, sailsFor } from "./alliances.js";
 import type { MatchRow } from "../worker/jobs.js";
 
@@ -728,8 +729,11 @@ export async function receiveMaterials(tx: Tx, m: MatchRow, regionId: string, ca
 /**
  * Materials set aside for builds in `regionId` go back onto the shelves of the regions holding them, and the routes are removed.
  * Used when the waiting builds are cancelled. A source that is no longer the player's keeps nothing: the goods are lost with it.
+ * With `spread`, goods that do not fit at the source (or whose source is gone) go to the capital and then evenly to the
+ * player's other regions, and the call is refused (409) when they fit nowhere. It locks the player's whole empire, so
+ * only for callers that hold no region lock yet, or hold them all.
  */
-export async function returnHeld(tx: Tx, m: MatchRow, regionId: string, onlyRouteIds?: string[]): Promise<void> {
+export async function returnHeld(tx: Tx, m: MatchRow, regionId: string, onlyRouteIds?: string[], spread = false): Promise<void> {
   const routes = await tx
     .select()
     .from(tradeRoutes)
@@ -738,7 +742,11 @@ export async function returnHeld(tx: Tx, m: MatchRow, regionId: string, onlyRout
   for (const r of routes) {
     if (onlyRouteIds && !onlyRouteIds.includes(r.id)) continue;
     const held = Object.fromEntries(Object.entries(r.held).filter(([, v]) => v > 0));
-    if (Object.keys(held).length) {
+    if (Object.keys(held).length && spread) {
+      const [owner] = await tx.select({ capital: players.capitalRegionId }).from(players).where(eq(players.id, r.playerId)).limit(1);
+      const given = await refundGoods(tx, m, r.playerId, [r.fromRegionId, owner?.capital], held, matchNow(m));
+      for (const g of given.values()) await recordSpend(tx, m, r.playerId, "build", g, -1);
+    } else if (Object.keys(held).length) {
       const src = await settleAndLockRegion(tx, m.id, r.fromRegionId, matchNow(m), m.speed, resourceMultOf(m));
       if (src.ownerPlayerId === r.playerId) {
         await applyCost(tx, src, held as Cost, -1);

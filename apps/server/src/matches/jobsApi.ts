@@ -8,7 +8,8 @@ import { requireUser } from "../auth/session.js";
 import type { Publisher } from "../realtime/publish.js";
 import { matchNow } from "../sim/clock.js";
 import { recordSpend } from "../sim/ledger.js";
-import { applyCost, settleAndLockRegion, resourceMultOf, type Tx } from "../sim/regions.js";
+import type { Tx } from "../sim/regions.js";
+import { lockEmpire, refundGoods } from "../sim/refund.js";
 import { httpError, pendingRegionJobs, queueBuild, queueResearch, queueTrain, returnHeld, type CommandContext, type PlayerRow, demolishBuilding } from "../sim/commands.js";
 import type { MatchRow } from "../worker/jobs.js";
 import { advisors } from "../db/schema.js";
@@ -17,7 +18,11 @@ import { runPass, startedWork } from "../sim/advisors.js";
 const cleanSlateBody = z.object({ routes: z.boolean().default(false) });
 import { idParams, regionParams, jobParams } from "./params.js";
 
-/** Cancel one pending job of the player's: refund it, put back what was set aside for it, pull later jobs forward. */
+/**
+ * Cancel one pending job of the player's: refund it, put back what was set aside for it, pull later jobs forward.
+ * Refunds are whole: research goes back to the capital, a build or training to its region and then the capital, and what does not fit
+ * there is spread evenly over the player's other regions. Refused (409) when it fits nowhere.
+ */
 export async function cancelPendingJob(tx: Tx, m: MatchRow, p: PlayerRow, jobId: string): Promise<void> {
   const matchId = m.id;
       const now = matchNow(m);
@@ -25,7 +30,6 @@ export async function cancelPendingJob(tx: Tx, m: MatchRow, p: PlayerRow, jobId:
       if (!job || job.matchId !== matchId || job.playerId !== p.id) throw httpError(404, "job not found");
       if (job.completedAt || job.cancelledAt) throw httpError(409, "job already finished");
       if (!["build", "train", "research"].includes(job.kind)) throw httpError(400, "cannot cancel that");
-      const refundRegion = job.regionId ?? p.capitalRegionId;
       const payload = job.payload as { cost?: Cost; paid?: Record<string, number> };
       const cost = (payload.paid ?? payload.cost ?? {}) as Cost;
       const started = !job.waitingFor && job.startsAt.getTime() <= now.getTime();
@@ -36,6 +40,8 @@ export async function cancelPendingJob(tx: Tx, m: MatchRow, p: PlayerRow, jobId:
           .from(tradeRoutes)
           .where(and(eq(tradeRoutes.matchId, matchId), eq(tradeRoutes.toRegionId, job.regionId), sql`${tradeRoutes.forJobId} is not null`))
           .for("update");
+        // Every region of the player's in the usual lock order, before any one of them is written.
+        await lockEmpire(tx, m, p.id, now);
         const owed: Record<string, number> = { ...(job.waitingFor as Record<string, number>) };
         for (const r of routes) {
           const target = { ...(r.target ?? {}) };
@@ -55,11 +61,8 @@ export async function cancelPendingJob(tx: Tx, m: MatchRow, p: PlayerRow, jobId:
             }
           }
           if (Object.keys(back).length) {
-            const src = await settleAndLockRegion(tx, matchId, r.fromRegionId, now, m.speed, resourceMultOf(m));
-            if (src.ownerPlayerId === p.id) {
-              await applyCost(tx, src, back as Cost, -1);
-              await recordSpend(tx, m, p.id, job.kind === "train" ? "military" : "build", back, -1);
-            }
+            const given = await refundGoods(tx, m, p.id, [r.fromRegionId, p.capitalRegionId], back, now);
+            for (const g of given.values()) await recordSpend(tx, m, p.id, job.kind === "train" ? "military" : "build", g, -1);
           }
           const stillOwed = Object.entries(target).some(([k, v]) => v > (r.delivered[k] ?? 0) + 0.5);
           if (!stillOwed) await tx.delete(tradeRoutes).where(eq(tradeRoutes.id, r.id));
@@ -67,13 +70,9 @@ export async function cancelPendingJob(tx: Tx, m: MatchRow, p: PlayerRow, jobId:
         }
       }
       const factor = started ? balance.timers.cancelRefundStarted : 1;
-      if (refundRegion) {
-        const row = await settleAndLockRegion(tx, matchId, refundRegion, now, m.speed, resourceMultOf(m));
-        if (row.ownerPlayerId === p.id) {
-          await applyCost(tx, row, cost, -factor);
-          await recordSpend(tx, m, p.id, job.kind === "train" ? "military" : job.kind === "research" ? "research" : "build", cost, -factor);
-        }
-      }
+      const goods = Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, (v ?? 0) * factor]));
+      const given = await refundGoods(tx, m, p.id, [job.regionId, p.capitalRegionId], goods, now);
+      for (const g of given.values()) await recordSpend(tx, m, p.id, job.kind === "train" ? "military" : job.kind === "research" ? "research" : "build", g, -1);
       await tx.update(jobs).set({ cancelledAt: now }).where(eq(jobs.id, jobId));
       {
         // Pull later jobs in the same queue (region, or the player's research queue) forward.
@@ -112,7 +111,7 @@ export async function cleanSlate(tx: Tx, m: MatchRow, p: PlayerRow, ownRoutes: b
     const left = await tx.select({ id: tradeRoutes.id }).from(tradeRoutes).where(and(eq(tradeRoutes.matchId, m.id), eq(tradeRoutes.toRegionId, r.regionId), sql`${tradeRoutes.forJobId} is not null`));
     if (!left.length) continue;
     routes += left.length;
-    await returnHeld(tx, m, r.regionId);
+    await returnHeld(tx, m, r.regionId, undefined, true);
   }
   if (ownRoutes) {
     const gone = await tx.delete(tradeRoutes).where(and(eq(tradeRoutes.matchId, m.id), eq(tradeRoutes.playerId, p.id))).returning({ id: tradeRoutes.id });
@@ -180,7 +179,7 @@ export async function jobRoutes(app: FastifyInstance, opts: { db: Db; publisher:
     return { ok: true, jobId: job.id, endsAt: job.endsAt.toISOString() };
   });
 
-  /** Cancel a pending job. Full refund if it has not started, partial once started. Later jobs shift earlier. */
+  /** Cancel a pending job. Refunded in full, started or not. Later jobs shift earlier. */
   app.post("/api/matches/:id/jobs/:jobId/cancel", async (req) => {
     const user = requireUser(req);
     const { id: matchId, jobId } = jobParams.parse(req.params);

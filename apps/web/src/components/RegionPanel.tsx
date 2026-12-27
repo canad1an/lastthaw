@@ -1091,6 +1091,7 @@ function QueueList({ matchId, state, regionId, clockOffsetMs }: { matchId: strin
           </li>
         ))}
       </ul>
+      <ErrorText>{cancel.error?.message}</ErrorText>
     </div>
   );
 }

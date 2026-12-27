@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { buildingById, regionById, techById, unitById, type MatchStateView, missionLabel } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
-import { Card, CardHeader } from "./ui.js";
+import { Card, CardHeader, ErrorText } from "./ui.js";
 import { Countdown, JobTime } from "./Countdown.js";
 
 /**
@@ -96,6 +96,7 @@ export function ActivityPanel({ matchId, state, clockOffsetMs, onSelect }: { mat
       {!open ? null : (
         <>
       {total === 0 && <p className="text-xs text-slate-400">Nothing is building, training or researching. Pick a region to start something.</p>}
+      <ErrorText>{cancel.error?.message}</ErrorText>
       {research.length > 0 && (
         <Section title="Research">
           {research.map((j, i) => (

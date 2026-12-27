@@ -1046,6 +1046,8 @@ describe("api routes", () => {
       const [mrow] = await db.select().from(matches).where(eq(matches.id, gameId));
       const settledIso = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json()).match.now;
       await db.transaction((tx) => settleAndLockRegion(tx, gameId, start, new Date(settledIso), mrow!.speed));
+      // Room on its shelves: goods a full source cannot take would go on to the capital and the other regions.
+      await db.update(matchRegions).set({ wood: 0, stone: 0 }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, start)));
       const before = await stockAt(start);
       expect((await Ben.call("POST", `${base}/jobs/${job2}/cancel`, {})).statusCode).toBe(200);
       const restored = await stockAt(start);

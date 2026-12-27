@@ -594,7 +594,14 @@ async function guardLoyalty(
           bump("loyaltyNoSlot");
           break;
         }
-        await db.transaction((tx) => cancelPendingJob(tx, m, p, victim.id));
+        try {
+          await db.transaction((tx) => cancelPendingJob(tx, m, p, victim.id));
+        } catch (err) {
+          // No room anywhere for the refund: leave the queue as it is and look again next pass.
+          if ((err as { statusCode?: number }).statusCode !== 409) throw err;
+          bump("loyaltyNoSlot");
+          break;
+        }
         out.changed = true;
         events.push({ action: "loyalty", regionId, text: `Cancelled ${buildingById.get(victim.refId ?? "")?.name ?? victim.refId} level ${victim.level ?? 1} at ${name(regionId)} to make room for the ${def.name}: ${why}.` });
         queue = await pendingRegionJobs(db, m.id, regionId);

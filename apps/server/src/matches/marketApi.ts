@@ -12,6 +12,7 @@ import { matchNow } from "../sim/clock.js";
 import { recordSpend } from "../sim/ledger.js";
 import { httpError } from "../sim/commands.js";
 import { applyCost, settleAndLockRegion, stockOf, type MatchRegionRow, type Tx, resourceMultOf } from "../sim/regions.js";
+import { refundGoods } from "../sim/refund.js";
 import { idParams, orderParams } from "./params.js";
 import { enterMap, scopeOf } from "../map/scope.js";
 
@@ -196,8 +197,8 @@ export async function createMarketOrder(db: Db, m: MatchRow, p: PlayerRow, body:
 }
 
 /**
- * Withdraw an offer. The seller takes back an open offer: the goods go back to the capital (or the order's region if
- * the player has no capital), capped at storage. A buyer whose purchase is still waiting on payment backs out of it
+ * Withdraw an offer. The seller takes back an open offer: the goods go back to the capital, then the order's region,
+ * then evenly to the player's other regions, in full; refused (409) when they fit nowhere. A buyer whose purchase is still waiting on payment backs out of it
  * instead, and the offer goes back on the market. Returns where refunded goods went.
  */
 export async function cancelMarketOrder(db: Db, m: MatchRow, p: PlayerRow, orderId: string): Promise<string | null> {
@@ -213,20 +214,10 @@ export async function cancelMarketOrder(db: Db, m: MatchRow, p: PlayerRow, order
     if (o.status === "pending") throw httpError(409, "that offer is sold and waiting on the buyer's payment");
     if (o.status !== "open") throw httpError(409, "that order is no longer open");
     const res = o.offerResource as TradeResource;
-    let dest: MatchRegionRow | null = null;
-    for (const id of [...new Set([p.capitalRegionId, o.regionId].filter((x): x is string => !!x))]) {
-      const row = await settleAndLockRegion(tx, matchId, id, now, m.speed, resourceMultOf(m));
-      if (row.ownerPlayerId === p.id) {
-        dest = row;
-        break;
-      }
-    }
-    if (dest) {
-      await credit(tx, dest, res, o.offerAmount);
-      await recordSpend(tx, m, p.id, "market", { [res]: o.offerAmount }, -1);
-    }
+    const given = await refundGoods(tx, m, p.id, [p.capitalRegionId, o.regionId], { [res]: o.offerAmount }, now);
+    for (const g of given.values()) await recordSpend(tx, m, p.id, "market", g, -1);
     await tx.update(marketOrders).set({ status: "cancelled" }).where(eq(marketOrders.id, o.id));
-    return dest?.regionId ?? null;
+    return [...given.keys()][0] ?? null;
   });
 }
 

@@ -45,7 +45,7 @@ export function ResearchPanel({ matchId, state, clockOffsetMs }: { matchId: stri
         </ul>
       )}
       {full && <p className="text-xs text-amber-300">Research queue full ({balance.queue.researchSlots}).</p>}
-      <ErrorText>{m.error?.message}</ErrorText>
+      <ErrorText>{m.error?.message ?? cancel.error?.message}</ErrorText>
       {capital ? (
         <TechList state={state} clockOffsetMs={clockOffsetMs} list={list} busy={full || m.isPending} capital={capital} onPick={(id) => m.mutate(id)} />
       ) : (
