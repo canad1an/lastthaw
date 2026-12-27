@@ -1816,6 +1816,66 @@ describe("api routes", () => {
         expect((await Ben.call("PUT", `${base}/advisors/economic/settings`, { minLevels: { quarry: 1 }, useOtherRegions: true, skipRegions: [], population: "balanced" })).statusCode).toBe(200);
       }
 
+      // Lowest levels first across the empire: a region at level 3 gets no level 4 while a neighbour still has level 2s to
+      // queue, its queue being full included. And goods already set aside or on the road do not count against the stores twice.
+      {
+        const taken = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), sql`${matchRegions.ownerPlayerId} is not null`))).map((r) => r.regionId));
+        const free = (id: string) => !taken.has(id) && regionById(id)!.lat < 40 && regionById(id)!.lat > -40;
+        const high = allRegions().find((r) => free(r.id) && r.neighbors.some(free))!.id;
+        const low = regionById(high)!.neighbors.find(free)!;
+        const at = new Date(await nowIso());
+        for (const [regionId, buildings, goods] of [[high, { huts: 3, quarry: 3 }, 50000], [low, { huts: 1, quarry: 1 }, 0]] as const) {
+          const set = { ownerPlayerId: benPid, settledAt: at, popWorkers: 0, buildings, food: goods, wood: goods, stone: goods };
+          await db.insert(matchRegions).values({ matchId: gameId, regionId, assignment: { ...balance.start.assignment }, ...set }).onConflictDoUpdate({ target: [matchRegions.matchId, matchRegions.regionId], set });
+        }
+        const mine = await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.ownerPlayerId, benPid)));
+        const skipRegions = mine.map((r) => r.regionId).filter((id) => id !== high && id !== low);
+        const queuedAt = async (regionId: string) => db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, regionId), inArray(jobs.refId, ["huts", "quarry"]), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+        const clear = () => db.update(jobs).set({ cancelledAt: new Date() }).where(and(eq(jobs.matchId, gameId), inArray(jobs.regionId, [high, low]), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+        const pass = async (minLevels: Record<string, number>) => {
+          expect((await Ben.call("PUT", `${base}/advisors/economic/settings`, { minLevels, useOtherRegions: true, skipRegions, population: "off", guardLoyalty: false })).statusCode).toBe(200);
+          await db.update(advisors).set({ lastPassAt: null }).where(and(eq(advisors.matchId, gameId), eq(advisors.playerId, benPid)));
+          const run = await forcePassAs(ben, "economic", gameId);
+          expect(run.statusCode, run.body).toBe(200);
+          return (run.json() as { report: { skipped: Record<string, number>; suggestions: { text: string }[] } }).report;
+        };
+        const later = new Date(at.getTime() + 20 * 86400_000);
+        try {
+          // One slot left at the low region: its second level 2 has to wait, and so does everything at the high one.
+          await db.insert(jobs).values(Array.from({ length: balance.queue.slotsPerRegion - 1 }, (_, i) => ({ matchId: gameId, playerId: benPid, regionId: low, kind: "build" as const, refId: "farm", level: i + 1, slot: i, startsAt: at, endsAt: later })));
+          const held = await pass({ huts: 5, quarry: 5 });
+          expect((await queuedAt(low)).map((j) => j.level)).toEqual([2]);
+          expect(await queuedAt(high), "no level 4 while a level 2 is still to queue").toHaveLength(0);
+          expect(held.skipped.lowerFirst).toBeGreaterThan(0);
+          expect(held.suggestions.some((x) => /^Lowest levels first: 1 build to level 2/.test(x.text)), JSON.stringify(held.suggestions)).toBe(true);
+          await clear();
+          await db.delete(tradeRoutes).where(and(eq(tradeRoutes.matchId, gameId), eq(tradeRoutes.toRegionId, low)));
+          // With room in the queue the low region catches up, and only then does the high one go on.
+          await pass({ huts: 4, quarry: 4 });
+          expect((await queuedAt(low)).map((j) => j.level).sort()).toEqual([2, 2, 3, 3, 4, 4]);
+          expect((await queuedAt(high)).map((j) => j.level)).toEqual([4, 4]);
+          await clear();
+          await db.delete(tradeRoutes).where(and(eq(tradeRoutes.matchId, gameId), eq(tradeRoutes.toRegionId, low)));
+
+          // A build owing far more than the empire holds. With nothing set aside for it, its debt claims every store.
+          const [big] = await db.insert(jobs).values({ matchId: gameId, playerId: benPid, regionId: low, kind: "build", refId: "market", level: 9, slot: 0, startsAt: at, endsAt: later, waitingFor: { wood: 1_000_000, stone: 1_000_000 } }).returning();
+          expect((await pass({ huts: 2 })).skipped.promised).toBeGreaterThan(0);
+          expect(await queuedAt(low)).toHaveLength(0);
+          // Set aside at the source and rolling here, the same debt claims nothing: the goods have left the stores already.
+          const half = { wood: 500_000, stone: 500_000 };
+          await db.insert(tradeRoutes).values({ matchId: gameId, playerId: benPid, fromRegionId: high, toRegionId: low, mode: "fixed", load: half, share: 0, caravans: 1, everyHours: 1, target: half, delivered: {}, held: half, nextAt: later, forJobId: big!.id });
+          await db.insert(armies).values({ matchId: gameId, playerId: benPid, mission: "transport", originRegionId: high, targetRegionId: low, units: { caravan: 1 }, cargo: { ...half, people: 0 }, path: [high, low], departsAt: at, arrivesAt: later });
+          await pass({ huts: 2 });
+          expect((await queuedAt(low)).map((j) => j.level), "goods set aside or on the road are not promised twice").toEqual([2]);
+        } finally {
+          await clear();
+          await db.delete(armies).where(and(eq(armies.matchId, gameId), eq(armies.targetRegionId, low)));
+          await db.delete(tradeRoutes).where(and(eq(tradeRoutes.matchId, gameId), eq(tradeRoutes.toRegionId, low)));
+          await db.delete(matchRegions).where(and(eq(matchRegions.matchId, gameId), inArray(matchRegions.regionId, [high, low])));
+        }
+        expect((await Ben.call("PUT", `${base}/advisors/economic/settings`, { minLevels: { quarry: 1 }, useOtherRegions: true, skipRegions: [], population: "balanced" })).statusCode).toBe(200);
+      }
+
       // Guard loyalty: a conquered region at risk of rebelling gets its Temple at the front of the queue, its materials
       // route marked for the next free convoy, and idle settlers sent from a neighbour to join its occupiers.
       {

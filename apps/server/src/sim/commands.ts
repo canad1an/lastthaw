@@ -887,6 +887,46 @@ function supplyCaravans(load: Record<string, number>, regionsOfMine: Array<{ uni
 
 
 /**
+ * What a player's waiting builds and training still owe that nothing has been set aside for. Goods for them leave the
+ * stores the moment they are set aside, so whatever sits in a materials route's hold or rides a convoy is not a claim
+ * on what the stores hold now. Counted region by region, so one region's surplus on the way never hides another's debt.
+ */
+export async function unsecuredOwed(db: Tx | Db, m: MatchRow, playerId: string, pending: ReadonlyArray<{ regionId: string | null; waitingFor: unknown }>): Promise<Record<string, number>> {
+  const owed = new Map<string, Record<string, number>>();
+  const add = (map: Map<string, Record<string, number>>, id: string, goods: Record<string, number>) => {
+    const at = map.get(id) ?? {};
+    for (const [k, v] of Object.entries(goods)) if (k !== "people" && v > 0) at[k] = (at[k] ?? 0) + v;
+    map.set(id, at);
+  };
+  for (const j of pending) if (j.regionId && j.waitingFor) add(owed, j.regionId, j.waitingFor as Record<string, number>);
+  if (!owed.size) return {};
+  const secured = new Map<string, Record<string, number>>();
+  const routes = await db
+    .select({ id: tradeRoutes.id, to: tradeRoutes.toRegionId, relayTo: tradeRoutes.relayTo, held: tradeRoutes.held })
+    .from(tradeRoutes)
+    .where(and(eq(tradeRoutes.matchId, m.id), eq(tradeRoutes.playerId, playerId), sql`${tradeRoutes.forJobId} is not null`));
+  const boundFor = new Map(routes.map((r) => [r.id, r.relayTo ?? r.to]));
+  for (const r of routes) add(secured, r.relayTo ?? r.to, r.held);
+  const rolling = await db
+    .select({ cargo: armies.cargo, targetRegionId: armies.targetRegionId, stops: armies.stops })
+    .from(armies)
+    .where(and(eq(armies.matchId, m.id), eq(armies.playerId, playerId), eq(armies.mission, "transport"), eq(armies.status, "outbound")));
+  for (const a of rolling) {
+    // A leg to a harbour is bound for the region its route relays to, not for the harbour.
+    const relayed = a.stops.map((x) => (x.routeId ? boundFor.get(x.routeId) : undefined)).find((x) => x !== undefined);
+    const dest = relayed ?? (a.stops.length ? a.stops[a.stops.length - 1]!.regionId : a.targetRegionId);
+    add(secured, dest, a.cargo);
+    for (const x of a.stops) if (!x.done) add(secured, dest, x.take);
+  }
+  const out: Record<string, number> = {};
+  for (const [id, goods] of owed) for (const [k, v] of Object.entries(goods)) {
+    const left = v - (secured.get(id)?.[k] ?? 0);
+    if (left > 0) out[k] = (out[k] ?? 0) + left;
+  }
+  return out;
+}
+
+/**
  * Self-healing for builds waiting on materials: if the region's own stock now
  * covers what is owed, pay and start; otherwise make sure a materials route
  * exists to bring it (routes that shipped and retired before the goods landed

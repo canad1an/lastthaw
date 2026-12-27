@@ -13,7 +13,7 @@ import { advisorEvents, advisors, armies, jobs, matchRegions, matches, playerTec
 import type { Publisher } from "../realtime/publish.js";
 import { matchDayAt, matchNow } from "./clock.js";
 import { applyCost, ownerTechEffects, projectRegion, settleAndLockRegion, stockOf, resourceMultOf, traitsOf, type MatchRegionRow, type Tx } from "./regions.js";
-import { pendingRegionJobs, promoteJob, queueBuild, queueTrain, sendArmy, type CommandContext } from "./commands.js";
+import { pendingRegionJobs, promoteJob, queueBuild, queueTrain, sendArmy, unsecuredOwed, type CommandContext } from "./commands.js";
 import { cancelPendingJob } from "../matches/jobsApi.js";
 import { recordSpend } from "./ledger.js";
 import { buildOrderFor } from "./ai.js";
@@ -272,9 +272,10 @@ export async function economicPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
   const skipped: Record<string, number> = {};
   const bump = (k: string) => (skipped[k] = (skipped[k] ?? 0) + 1);
   let queued = 0;
-  // Goods already promised to builds and training waiting on convoys: the advisor never promises the same stock twice.
-  const promised: Record<string, number> = {};
-  for (const j of pending) for (const [k, v] of Object.entries((j.waitingFor ?? {}) as Record<string, number>)) promised[k] = (promised[k] ?? 0) + (v ?? 0);
+  // Goods still owed to builds and training waiting on convoys that nobody has set aside yet: the advisor never promises
+  // the same stock twice. What is set aside or on the road has left the stores already, so counting it here too made a few
+  // big waiting builds look like the whole empire's stock and stopped every build that needed a convoy.
+  let promised = await unsecuredOwed(db, m, p.id, pending);
   const matchDay = matchDayAt(m, now);
   const avail = new Map(availableBuildings(p.age, techs).map((b) => [b.id, b]));
 
@@ -298,8 +299,7 @@ export async function economicPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
   const guard = await guardLoyalty(ctx, projected, settings, skip, now, events, bump);
   if (guard.changed) {
     pending = await loadPending();
-    for (const k of Object.keys(promised)) delete promised[k];
-    for (const j of pending) for (const [k, v] of Object.entries((j.waitingFor ?? {}) as Record<string, number>)) promised[k] = (promised[k] ?? 0) + (v ?? 0);
+    promised = await unsecuredOwed(db, m, p.id, pending);
   }
   // Scarce ores and horses: what the empire makes an hour, and the reserve kept back for research and training.
   const reserve: Record<string, number> = {};
@@ -318,23 +318,21 @@ export async function economicPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
     Object.entries(cost).find(([k, v]) => k !== "food" && k !== "wood" && k !== "stone" && (v ?? 0) > 0 && (empireStock[k] ?? 0) - (promised[k] ?? 0) - (v ?? 0) < (reserve[k] ?? 0))?.[0];
   // At-risk regions are looked after first in the sweeps below too.
   projected.sort((x, y) => Number(guard.atRisk.has(y.row.regionId)) - Number(guard.atRisk.has(x.row.regionId)));
-  // Builds come in two sweeps. First: every upgrade a region can pay for from its own stores, up to the minimums set,
-  // as far as the queue's slots allow. Then the builds that need materials from elsewhere, until the queue is full: no
-  // cap per pass or per region, only the empire's unpromised stock. In both a region's buildings rise evenly, level by
-  // level: every one the minimums ask for to level 1 before any goes to level 2, and so on, the AI's order among equals.
-  // A building that cannot go up at all this pass (ore held in reserve, nothing producing what it needs) does not hold
-  // the others back; one this region cannot pay for itself holds the first sweep at its level, for the second to fill.
+  // The lowest levels first, across the whole empire: every building the minimums ask for, in every region, goes to level 1
+  // before any goes to level 2 anywhere, and so on. Within a level, regions at risk come first, then the capital, then the
+  // most populous, each in the AI's order; builds a region can pay for itself go before those that need convoys.
+  // A build that waits for goods or for a slot in its region's queue holds every higher level back, so the goods are saved
+  // for it. One that cannot go up at all (ore held in reserve, nothing producing what it needs, more than the empire's
+  // stores can ever hold) holds back nothing. Without other regions' goods each region keeps to its own lowest level.
   const pendingBuilds = (regionId: string) => pending.filter((j) => j.regionId === regionId && (j.kind === "build" || j.kind === "train"));
   const queuedLevels = (regionId: string, id: string) => pending.filter((j) => j.regionId === regionId && j.kind === "build" && j.refId === id).length;
-  const localExtra = new Map<string, Record<string, number>>();
+  type Site = { row: MatchRegionRow; region: NonNullable<ReturnType<typeof regionById>>; slots: number; local: Record<string, number>; room: Record<string, number>; wanted: Array<{ id: string; def: NonNullable<ReturnType<typeof avail.get>>; target: number; have: number; stuck: boolean }> };
+  const sites: Site[] = [];
   for (const { row, economy } of projected) {
     if (skip.has(row.regionId)) continue;
     const region = regionById(row.regionId);
     if (!region) continue;
-    let slots = balance.queue.slotsPerRegion - pendingBuilds(row.regionId).length;
-    const local = stockOf(row);
-    const extra: Record<string, number> = {};
-    const wanted: Array<{ id: string; def: NonNullable<ReturnType<typeof avail.get>>; target: number }> = [];
+    const site: Site = { row, region, slots: balance.queue.slotsPerRegion - pendingBuilds(row.regionId).length, local: stockOf(row), room: { ...economy.storage }, wanted: [] };
     // Once each: the order puts Huts or a Storehouse first when crowded or full without dropping its usual place, and a
     // building listed twice went up two levels a round, past its minimum.
     for (const id of new Set(buildOrderFor(row, economy, false))) {
@@ -353,132 +351,138 @@ export async function economicPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
         bump("worksNothing");
         continue;
       }
-      wanted.push({ id, def, target });
+      site.wanted.push({ id, def, target, have: (row.buildings[id] ?? 0) + queuedLevels(row.regionId, id), stuck: false });
     }
-    const haveOf = (id: string) => (row.buildings[id] ?? 0) + queuedLevels(row.regionId, id) + (extra[id] ?? 0);
-    const stuck = new Set<string>();
-    const waitsForConvoy = new Set<string>();
-    while (slots > 0) {
-      const open = wanted.filter((w) => !stuck.has(w.id) && haveOf(w.id) < w.target);
+    sites.push(site);
+  }
+  // Everything the empire's stores have room for, those of regions she leaves alone too: their goods are drawn on as well.
+  const empireRoom: Record<string, number> = {};
+  for (const x of projected) for (const k of ["food", "wood", "stone"] as const) empireRoom[k] = (empireRoom[k] ?? 0) + (x.economy.storage[k] ?? 0);
+  // Where the sweep stopped: the level being filled, what waits at it, and one of them to name.
+  let holding: { level: number; count: number; regionId: string; name: string; why: string } | null = null;
+  for (const group of settings.useOtherRegions ? [sites] : sites.map((x) => [x])) {
+    while (true) {
+      const open = group.flatMap((site) => site.wanted.filter((w) => !w.stuck && w.have < w.target).map((w) => ({ site, w })));
       if (!open.length) break;
-      const floor = Math.min(...open.map((w) => haveOf(w.id)));
-      const round = open.filter((w) => haveOf(w.id) === floor && !waitsForConvoy.has(w.id));
-      if (!round.length) break;
-      for (const { id, def } of round) {
-        if (slots <= 0) break;
-        const have = haveOf(id);
-        const costNow = buildingCost(def, have + 1, matchDay, region.neighbors.length);
-        if (!canAfford(local, costNow)) {
-          waitsForConvoy.add(id);
-          continue;
-        }
+      const floor = Math.min(...open.map((x) => x.w.have));
+      const round = open.filter((x) => x.w.have === floor);
+      const waits: Array<{ x: (typeof round)[number]; why: "queueFull" | "promised" | "unaffordable" }> = [];
+      const byConvoy: typeof round = [];
+      for (const x of round) {
+        const { site, w } = x;
+        const costNow = buildingCost(w.def, floor + 1, matchDay, site.region.neighbors.length);
         const scarce = scarceFor(costNow);
         if (scarce) {
           bump(`save_${scarce}`);
-          stuck.add(id);
+          w.stuck = true;
+          continue;
+        }
+        const room = settings.useOtherRegions ? empireRoom : site.room;
+        if ((["food", "wood", "stone"] as const).some((k) => (costNow[k] ?? 0) > (room[k] ?? 0))) {
+          bump("tooBig");
+          w.stuck = true;
+          continue;
+        }
+        if (site.slots <= 0) {
+          waits.push({ x, why: "queueFull" });
+          continue;
+        }
+        if (!canAfford(site.local, costNow)) {
+          byConvoy.push(x);
           continue;
         }
         try {
-          await queueBuild(ctx, row.regionId, id, { allowWait: false });
-          events.push({ action: "build", regionId: row.regionId, text: `Queued ${def.name} level ${have + 1} at ${nameOf(row.regionId)}, paid from its own stores (${costText(costNow)}).` });
+          await queueBuild(ctx, site.row.regionId, w.id, { allowWait: false });
         } catch (err) {
           const msg = (err as Error).message ?? "";
-          bump(/queue is full/.test(msg) ? "queueFull" : /not enough/.test(msg) ? "unaffordable" : "blocked");
-          stuck.add(id);
+          // The stores or the queue moved under her: the convoys may still bring it, or a slot free up by the next pass.
+          if (/not enough/.test(msg)) byConvoy.push(x);
+          else if (/queue is full/.test(msg)) waits.push({ x, why: "queueFull" });
+          else {
+            bump("blocked");
+            w.stuck = true;
+          }
           continue;
         }
+        events.push({ action: "build", regionId: site.row.regionId, text: `Queued ${w.def.name} level ${floor + 1} at ${nameOf(site.row.regionId)}, paid from its own stores (${costText(costNow)}).` });
         for (const [k, v] of Object.entries(costNow)) {
-          local[k] = (local[k] ?? 0) - v;
+          site.local[k] = (site.local[k] ?? 0) - v;
           empireStock[k] = (empireStock[k] ?? 0) - v;
         }
-        extra[id] = (extra[id] ?? 0) + 1;
+        w.have += 1;
+        site.slots -= 1;
         queued += 1;
-        slots -= 1;
       }
-    }
-    if (slots <= 0) bump("queueFull");
-    localExtra.set(row.regionId, extra);
-  }
-
-  for (const { row, economy } of projected) {
-    if (skip.has(row.regionId)) continue;
-    if (!settings.useOtherRegions) break;
-    const region = regionById(row.regionId);
-    if (!region) continue;
-    const extra = localExtra.get(row.regionId) ?? {};
-    const here = pendingBuilds(row.regionId);
-    let slots = balance.queue.slotsPerRegion - here.length - Object.values(extra).reduce((a, n) => a + n, 0);
-    // What this region still holds after the builds it paid for itself this pass.
-    const local = stockOf(row);
-    for (const [bid, n] of Object.entries(extra)) {
-      const def = buildingById.get(bid);
-      if (!def) continue;
-      const base = (row.buildings[bid] ?? 0) + queuedLevels(row.regionId, bid);
-      for (let lv = base + 1; lv <= base + n; lv++) for (const [k, v] of Object.entries(buildingCost(def, lv, matchDay, region.neighbors.length))) local[k] = (local[k] ?? 0) - (v ?? 0);
-    }
-    const wanted: Array<{ id: string; def: NonNullable<ReturnType<typeof avail.get>>; target: number }> = [];
-    for (const id of new Set(buildOrderFor(row, economy, false))) {
-      const target = Math.min(settings.minLevels[id] ?? 0, buildingById.has(id) ? reachableLevel(buildingById.get(id)!, techs) : 0);
-      if (target <= 0) continue;
-      const def = avail.get(id);
-      if (!def) continue;
-      if (buildingBlockedBy(def, region, row.buildings, row.isCapital) || worksNothingHere(def, region.resources)) continue;
-      wanted.push({ id, def, target });
-    }
-    const added: Record<string, number> = {};
-    const haveOf = (id: string) => (row.buildings[id] ?? 0) + queuedLevels(row.regionId, id) + (extra[id] ?? 0) + (added[id] ?? 0);
-    const stuck = new Set<string>();
-    while (slots > 0) {
-      const open = wanted.filter((w) => !stuck.has(w.id) && haveOf(w.id) < w.target);
-      if (!open.length) break;
-      const floor = Math.min(...open.map((w) => haveOf(w.id)));
-      for (const { id, def } of open.filter((w) => haveOf(w.id) === floor)) {
-        if (slots <= 0) break;
-        const have = haveOf(id);
-        const costNow = buildingCost(def, have + 1, matchDay, region.neighbors.length);
+      let drew = false;
+      for (const x of byConvoy) {
+        const { site, w } = x;
+        if (!settings.useOtherRegions) {
+          waits.push({ x, why: "unaffordable" });
+          continue;
+        }
+        if (site.slots <= 0) {
+          waits.push({ x, why: "queueFull" });
+          continue;
+        }
+        const costNow = buildingCost(w.def, floor + 1, matchDay, site.region.neighbors.length);
         const scarce = scarceFor(costNow);
         if (scarce) {
           bump(`save_${scarce}`);
-          stuck.add(id);
+          w.stuck = true;
           continue;
         }
         const short: Record<string, number> = {};
-        for (const [k, v] of Object.entries(costNow)) if ((v ?? 0) > Math.max(0, local[k] ?? 0)) short[k] = (v ?? 0) - Math.max(0, local[k] ?? 0);
+        for (const [k, v] of Object.entries(costNow)) if ((v ?? 0) > Math.max(0, site.local[k] ?? 0)) short[k] = (v ?? 0) - Math.max(0, site.local[k] ?? 0);
         // A build short of a resource nothing produces and nobody holds would wait forever.
         const starved = (["food", "wood", "stone"] as const).find((k) => (short[k] ?? 0) > 0 && (empireGross[k] ?? 0) < 1 && (empireStock[k] ?? 0) < 2 * (short[k] ?? 0));
         if (starved) {
           bump(`no_${starved}`);
-          stuck.add(id);
+          w.stuck = true;
           continue;
         }
         // Never promise the same stock twice: what is owed must be in the empire's stores beyond what is already promised.
-        const overPromised = Object.entries(short).some(([k, v]) => (empireStock[k] ?? 0) - (promised[k] ?? 0) < v);
-        if (overPromised) {
-          bump("promised");
-          stuck.add(id);
+        if (Object.entries(short).some(([k, v]) => (empireStock[k] ?? 0) - (promised[k] ?? 0) < v)) {
+          waits.push({ x, why: "promised" });
           continue;
         }
         try {
-          await queueBuild(ctx, row.regionId, id, { allowWait: true });
+          await queueBuild(ctx, site.row.regionId, w.id, { allowWait: true });
         } catch (err) {
           const msg = (err as Error).message ?? "";
-          bump(/not enough/.test(msg) ? "unaffordable" : /queue is full/.test(msg) ? "queueFull" : "blocked");
-          stuck.add(id);
+          if (/not enough/.test(msg)) waits.push({ x, why: "promised" });
+          else if (/queue is full/.test(msg)) waits.push({ x, why: "queueFull" });
+          else {
+            bump("blocked");
+            w.stuck = true;
+          }
           continue;
         }
-        events.push({ action: "build", regionId: row.regionId, text: `Queued ${def.name} level ${have + 1} at ${nameOf(row.regionId)}; ${costText(short) || "the balance"} to come by caravan.` });
+        events.push({ action: "build", regionId: site.row.regionId, text: `Queued ${w.def.name} level ${floor + 1} at ${nameOf(site.row.regionId)}; ${costText(short) || "the balance"} to come by caravan.` });
+        // Paid here or set aside elsewhere, the whole price has left the empire's stores.
         for (const [k, v] of Object.entries(costNow)) {
-          const paidHere = Math.min(v ?? 0, Math.max(0, local[k] ?? 0));
-          local[k] = (local[k] ?? 0) - paidHere;
-          empireStock[k] = (empireStock[k] ?? 0) - paidHere;
+          site.local[k] = Math.max(0, (site.local[k] ?? 0) - (v ?? 0));
+          empireStock[k] = (empireStock[k] ?? 0) - (v ?? 0);
         }
-        for (const [k, v] of Object.entries(short)) promised[k] = (promised[k] ?? 0) + v;
-        added[id] = (added[id] ?? 0) + 1;
+        w.have += 1;
+        site.slots -= 1;
         queued += 1;
-        slots -= 1;
+        drew = true;
+      }
+      if (waits.length) {
+        for (const { why } of waits) bump(why);
+        // Higher levels kept for later: every other build still open in the group.
+        const higher = group.reduce((n, site) => n + site.wanted.filter((w) => !w.stuck && w.have < w.target && w.have > floor).length, 0);
+        if (higher) skipped.lowerFirst = (skipped.lowerFirst ?? 0) + higher;
+        const first = waits.find((x) => x.why === "promised") ?? waits[0]!;
+        if (settings.useOtherRegions && higher) holding = { level: floor + 1, count: waits.length, regionId: first.x.site.row.regionId, name: first.x.w.def.name, why: first.why === "queueFull" ? "its build queue is full" : "saving up the goods" };
+        break;
+      }
+      // Convoys drew on other regions' stores: read what each still holds before the next level is paid from them.
+      if (drew) {
+        const fresh = new Map((await db.select().from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.ownerPlayerId, p.id)))).map((r) => [r.regionId, r]));
+        for (const site of group) site.local = fresh.has(site.row.regionId) ? stockOf(fresh.get(site.row.regionId)!) : {};
       }
     }
-    if (slots <= 0) bump("queueFull");
   }
 
   // Workers: each region's shares from what it and the empire need.
@@ -495,6 +499,7 @@ export async function economicPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
     const n = skipped[`no_${k}`];
     if (n) suggestions.unshift({ regionId: p.capitalRegionId ?? projected[0]?.row.regionId ?? "", text: `${n} build${n === 1 ? "" : "s"} held back for want of ${k}: nothing in the empire gathers it and the stores are bare. Put workers on ${k}${settings.workers ? "" : ", or let the advisor set shares"}.` });
   }
+  if (holding) suggestions.unshift({ regionId: holding.regionId, text: `Lowest levels first: ${holding.count} build${holding.count === 1 ? "" : "s"} to level ${holding.level} still to queue before anything goes higher, first ${holding.name} at ${nameOf(holding.regionId)} (${holding.why}).` });
   for (const k of ["copper", "tin", "iron", "horses"]) {
     const n = skipped[`save_${k}`];
     if (n) suggestions.unshift({ regionId: p.capitalRegionId ?? projected[0]?.row.regionId ?? "", text: `${n} build${n === 1 ? "" : "s"} held back to keep ${k} for research and training: the empire holds ${Math.round(Math.max(0, (empireStock[k] ?? 0) - (promised[k] ?? 0))).toLocaleString("en-US")} unpromised, and keeps ${Math.round(reserve[k] ?? 0).toLocaleString("en-US")} (${k === "iron" && ironSet ? "the reserve you set" : `${c.scarceReserveHours} hours of its output`}) in reserve. More mines in ${k} regions raise both.` });
