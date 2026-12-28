@@ -1,3 +1,4 @@
+import { heldSettlers } from "./occupiers.js";
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { claimBounties } from "./objectives.js";
 import { tribeBattleTalk } from "./tribeVoice.js";
@@ -272,7 +273,7 @@ export async function sweepEvacuated(tx: Tx, m: MatchRow, now: Date): Promise<vo
         const arrivesAt = new Date(now.getTime() + seconds * 1000);
         const [a] = await tx
           .insert(armies)
-          .values({ matchId: m.id, playerId: p.id, mission: "move", originRegionId: r.regionId, targetRegionId: capital, units, cargo: { ...cargo, people }, path: route.path, status: "outbound", departsAt: now, arrivesAt })
+          .values({ matchId: m.id, playerId: p.id, mission: "move", settlersStay: true, originRegionId: r.regionId, targetRegionId: capital, units, cargo: { ...cargo, people }, path: route.path, status: "outbound", departsAt: now, arrivesAt })
           .returning();
         await tx.insert(jobs).values({ matchId: m.id, playerId: p.id, regionId: capital, kind: "mission", refId: a!.id, startsAt: now, endsAt: arrivesAt });
         const emptied = { ...row.units };
@@ -369,6 +370,7 @@ async function settleLand(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publishe
       popSoldiers: 0,
       popOccupiers: 0,
       units: {},
+      settlersHeld: 0,
       loyalty: balance.settle.startingLoyalty,
       assignment: { ...balance.start.assignment },
       food: Math.max(target.food, balance.settle.seedFood) + (army.cargo.food ?? 0),
@@ -550,6 +552,8 @@ async function comeHome(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publisher:
   }
   if (home.ownerPlayerId === army.playerId) {
     await depositInto(tx, home, army.units, army.cargo);
+    // Settlers back from a conquest, or from a move that was to keep them settlers, are still the player's to use: no advisor takes them.
+    if (home.conquered && (army.mission === "conquer" || army.settlersStay)) await holdSettlers(tx, home, army.units.settler ?? 0);
     await notify(tx, m.id, army.playerId, "system", `Army returned to ${regionById(home.regionId)?.name}`, { regionId: home.regionId, units: army.units, cargo: army.cargo });
   } else {
     await notify(tx, m.id, army.playerId, "system", "An army came home to find no friendly region and disbanded", { units: army.units });
@@ -575,6 +579,12 @@ async function depositInto(tx: Tx, row: MatchRegionRow, units: UnitCounts, cargo
   await tx.update(matchRegions).set(set).where(and(eq(matchRegions.matchId, row.matchId), eq(matchRegions.regionId, row.regionId)));
 }
 
+/** Mark settlers just added to a locked row as kept there on purpose. `row` is the region as it was before they came. */
+async function holdSettlers(tx: Tx, row: MatchRegionRow, arrived: number): Promise<void> {
+  if (arrived <= 0) return;
+  await tx.update(matchRegions).set({ settlersHeld: heldSettlers(row) + arrived }).where(and(eq(matchRegions.matchId, row.matchId), eq(matchRegions.regionId, row.regionId)));
+}
+
 async function deliverUnits(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publisher: Publisher, after: After): Promise<void> {
   const target = await lockRegion(tx, m, army.targetRegionId, at);
   const friendly = target.ownerPlayerId === army.playerId || (target.ownerPlayerId ? await areAllied(tx, m.id, army.playerId, target.ownerPlayerId) : false);
@@ -582,14 +592,16 @@ async function deliverUnits(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publis
     await notify(tx, m.id, army.playerId, "system", `${regionById(army.targetRegionId)?.name} is no longer friendly; the army is coming back`, { regionId: army.targetRegionId });
     return sendHome(tx, m, army, at, army.units, army.cargo, `${regionById(army.targetRegionId)?.name} is no longer friendly`);
   }
-  // Settlers arriving in one of my conquered regions settle in as occupiers.
+  // Settlers arriving in one of my conquered regions settle in as occupiers, unless the order was to keep them settlers.
   const { settler: settlersArriving = 0, ...rest } = army.units;
-  const joinAsOccupiers = settlersArriving > 0 && target.conquered && target.ownerPlayerId === army.playerId;
+  const toMyConquest = settlersArriving > 0 && target.conquered && target.ownerPlayerId === army.playerId;
+  const joinAsOccupiers = toMyConquest && !army.settlersStay;
   await depositInto(tx, target, joinAsOccupiers ? rest : army.units, army.cargo);
   // People moving back into an evacuated region make it a home again.
   if (target.evacuatedAt && ((army.cargo.people ?? 0) > 0 || settlersArriving > 0)) {
     await tx.update(matchRegions).set({ evacuatedAt: null }).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, army.targetRegionId)));
   }
+  if (toMyConquest && army.settlersStay) await holdSettlers(tx, target, settlersArriving);
   if (joinAsOccupiers) {
     await tx
       .update(matchRegions)
@@ -597,7 +609,9 @@ async function deliverUnits(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publis
       .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, army.targetRegionId)));
   }
   await tx.update(armies).set({ status: "done" }).where(eq(armies.id, army.id));
-  await notify(tx, m.id, army.playerId, "system", `${joinAsOccupiers ? `${settlersArriving} settlers joined the occupiers in` : "Troops arrived in"} ${regionById(army.targetRegionId)?.name}`, { regionId: army.targetRegionId, units: army.units });
+  const where = regionById(army.targetRegionId)?.name ?? army.targetRegionId;
+  const became = settlersArriving === 1 ? (joinAsOccupiers ? "became an occupier" : "stayed a settler") : joinAsOccupiers ? "became occupiers" : "stayed settlers";
+  await notify(tx, m.id, army.playerId, "system", toMyConquest ? `${settlersArriving} settler${settlersArriving === 1 ? "" : "s"} arrived in ${where} and ${became}` : `Troops arrived in ${where}`, { regionId: army.targetRegionId, units: army.units });
   if (target.ownerPlayerId && target.ownerPlayerId !== army.playerId) {
     await notify(tx, m.id, target.ownerPlayerId, "alliance", `${await playerName(tx, army.playerId)} reinforced ${regionById(army.targetRegionId)?.name}`, { regionId: army.targetRegionId });
     // Everything handed to another account is on the ledger the fair-play scan reads: goods as they are, units at what they cost, people at a flat worth.
@@ -1176,6 +1190,7 @@ async function finishBattle(tx: Tx, m: MatchRow, b: typeof battles.$inferSelect,
         units: addUnits(survivors, carriersAlong),
         popSoldiers: sumUnits(survivors) + sumUnits(carriersAlong),
         popOccupiers: occupiers,
+        settlersHeld: 0,
         loyalty: balance.conquest.startingLoyalty,
         assignment: { ...balance.start.assignment },
         food: Math.max((set.food as number | undefined) ?? target.food, balance.conquest.seedFood),
@@ -1388,7 +1403,7 @@ export async function eliminatePlayer(tx: Tx, m: MatchRow, playerId: string, at:
     .update(matchRegions)
     .set(
       by
-        ? { ownerPlayerId: by.id, isCapital: false, conquered: true, popOccupiers: 0, loyalty: balance.conquest.startingLoyalty, assignment: { ...balance.start.assignment } }
+        ? { ownerPlayerId: by.id, isCapital: false, conquered: true, popOccupiers: 0, settlersHeld: 0, loyalty: balance.conquest.startingLoyalty, assignment: { ...balance.start.assignment } }
         : { ownerPlayerId: null, isCapital: false, conquered: false, popOccupiers: 0, loyalty: 1 },
     )
     .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.ownerPlayerId, playerId)));

@@ -244,7 +244,12 @@ export const sendArmyBody = z.object({
   /** People to carry as occupiers (conquer) or settlers (move/reinforce). */
   people: z.number().int().min(0).default(0),
   cargo: z.record(z.string(), z.number().min(0)).default({}),
+  /** Move and reinforce: settlers reaching a conquered region of mine stay settlers instead of becoming occupiers. */
+  settlersStay: z.boolean().default(false),
 });
+
+/** In a conquered region: settlers there become occupiers, or occupiers become settlers. */
+export const convertSettlersBody = z.object({ to: z.enum(["occupiers", "settlers"]), count: z.number().int().min(1) });
 
 export const armyView = z.object({
   id: z.string(),

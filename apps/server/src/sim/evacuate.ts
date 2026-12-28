@@ -48,7 +48,7 @@ export async function evacuateRegion(ctx: CommandContext, regionId: string, toRe
     }
     if (left <= 0) break;
   }
-  const result = await sendArmy(ctx, regionId, { mission: "move", targetRegionId: toRegionId, units, people, cargo });
+  const result = await sendArmy(ctx, regionId, { mission: "move", targetRegionId: toRegionId, units, people, cargo, settlersStay: true });
   // Nobody stays: the odd fraction of a person leaves too. The stores follow on a stock-up route (haulers are fetched as needed).
   await db.transaction(async (tx) => {
     const row = await settleAndLockRegion(tx, m.id, regionId, matchNow(m), m.speed, resourceMultOf(m));
@@ -101,7 +101,7 @@ export async function disbandUnits(ctx: CommandContext, regionId: string, units:
     if (n === 0) throw httpError(409, "no units to disband");
     await tx
       .update(matchRegions)
-      .set({ units: next, popSoldiers: Math.max(0, row.popSoldiers - n), popWorkers: row.popWorkers + n })
+      .set({ units: next, settlersHeld: Math.min(row.settlersHeld, next.settler ?? 0), popSoldiers: Math.max(0, row.popSoldiers - n), popWorkers: row.popWorkers + n })
       .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, regionId)));
     return { disbanded: n };
   });

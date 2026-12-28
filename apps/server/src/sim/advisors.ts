@@ -5,6 +5,7 @@
  * a short report with suggestions after every pass. Wages are charged by the match tick; passes run in the AI process.
  */
 import { enterMap, scopeOf } from "../map/scope.js";
+import { spareSettlers } from "./occupiers.js";
 import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
 import type pino from "pino";
 import { balance, reachableLevel, availableBuildings, buildingBlockedBy, buildingById, buildingCost, canAfford, computeRates, normalizeAssignment, regionById, unitById, HAULER_IDS, type AdvisorKind, type AdvisorSettings, type AdvisorReport, type AdvisorSuggestion, type Cost, type RegionEconomy, advisorSettings as advisorSettingsSchema, RESOURCE_WORTH, findRoute, loyaltyOutlook, distanceKm } from "@lastthaw/shared";
@@ -559,13 +560,14 @@ async function guardLoyalty(
 
   const avail = new Map(availableBuildings(p.age, techs).map((b) => [b.id, b]));
   const enRoute = new Map<string, number>();
-  for (const a of await db.select({ targetRegionId: armies.targetRegionId, units: armies.units }).from(armies).where(and(eq(armies.matchId, m.id), eq(armies.playerId, p.id), eq(armies.status, "outbound"), eq(armies.mission, "move")))) {
+  // Settlers ordered to stay settlers will not add to the occupiers when they get there.
+  for (const a of await db.select({ targetRegionId: armies.targetRegionId, units: armies.units }).from(armies).where(and(eq(armies.matchId, m.id), eq(armies.playerId, p.id), eq(armies.status, "outbound"), eq(armies.mission, "move"), eq(armies.settlersStay, false)))) {
     const n = a.units.settler ?? 0;
     if (n > 0) enRoute.set(a.targetRegionId, (enRoute.get(a.targetRegionId) ?? 0) + n);
   }
-  // Idle settlers, by region, among the regions not themselves at risk.
+  // Idle settlers, by region, among the regions not themselves at risk. Those the player keeps in a conquered region are not idle.
   const idle = new Map<string, number>();
-  for (const x of projected) if (!out.atRisk.has(x.row.regionId) && !skip.has(x.row.regionId) && (x.row.units.settler ?? 0) > 0) idle.set(x.row.regionId, x.row.units.settler ?? 0);
+  for (const x of projected) if (!out.atRisk.has(x.row.regionId) && !skip.has(x.row.regionId) && spareSettlers(x.row) > 0) idle.set(x.row.regionId, spareSettlers(x.row));
   let trainsLeft = c.settlerTrainsPerPass;
 
   for (const { x, outlook } of risks) {

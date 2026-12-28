@@ -83,7 +83,7 @@ export function isImportant(m: MessageView): boolean {
   if (p.storm || p.thaw || p.plague || p.horde || p.refugees || p.boom || p.wonder || p.objective || p.advisor) return true;
   if (m.kind === "system") {
     const s = m.subject;
-    return !(s.startsWith("Troops arrived") || s.startsWith("Army returned") || /joined the occupiers|are on their way there|founded a new home/.test(s));
+    return !(s.startsWith("Troops arrived") || s.startsWith("Army returned") || /joined the occupiers|^\d+ settlers? arrived in |are on their way there|founded a new home/.test(s));
   }
   return false;
 }

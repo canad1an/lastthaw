@@ -388,6 +388,8 @@ export interface SendArmyInput {
   units: Record<string, number>;
   people: number;
   cargo: Record<string, number>;
+  /** Move and reinforce: settlers stay settlers in a conquered region of mine, instead of joining its occupiers. */
+  settlersStay?: boolean;
   /** The cargo was set aside earlier (a materials route's hold): it is not in the region's stores and is not taken from them. */
   prepaid?: boolean;
   /** A collecting convoy's itinerary (transport only): pickups, then the destination; the target is the first undone stop. */
@@ -597,7 +599,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
     for (const [id, n] of Object.entries(ships)) newUnits[id] = Math.max(0, (newUnits[id] ?? 0) - (n - (shipsAfter[id] ?? 0)));
     await tx
       .update(matchRegions)
-      .set({ units: newUnits, popSoldiers: Math.max(0, origin.popSoldiers - sailing - sunkNow), popWorkers: origin.popWorkers - body.people })
+      .set({ units: newUnits, settlersHeld: Math.min(origin.settlersHeld, newUnits.settler ?? 0), popSoldiers: Math.max(0, origin.popSoldiers - sailing - sunkNow), popWorkers: origin.popWorkers - body.people })
       .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, regionId)));
     if (Object.keys(body.cargo).length && !body.prepaid) await applyCost(tx, { ...origin, popSoldiers: origin.popSoldiers - sailing - sunkNow }, body.cargo);
 
@@ -615,6 +617,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
         lane: body.mission === "patrol" ? laneKey(regionId, body.targetRegionId) : null,
         path: route.path,
         stops: body.stops ?? [],
+        settlersStay: !!body.settlersStay && (body.mission === "move" || body.mission === "reinforce") && (units.settler ?? 0) > 0,
         status: "outbound",
         departsAt: now,
         arrivesAt,

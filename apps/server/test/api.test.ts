@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { and, asc, eq, inArray, sql, desc } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql, desc } from "drizzle-orm";
 import { allRegions, balance, effectsOf, fairAmount, matchStateView, regionById, RESOURCE_WORTH, scoutCatchChance, seededRng, storageCaps, findRoute, travelSeconds, unitById, techEffectsOf, distanceKm, seaLegsOf, seaPath, loyaltyOutlook, friendlyWalk, ECONOMY_RULES_LATEST } from "@lastthaw/shared";
 import { Publisher } from "../src/realtime/publish.js";
 import { runDueJobs } from "../src/worker/jobs.js";
@@ -1620,7 +1620,106 @@ describe("api routes", () => {
     expect(row?.units.warrior).toBeGreaterThanOrEqual(5);
     expect(row?.popOccupiers).toBe(5);
     const inbox = ((await Attacker.call("GET", `${base}/messages`)).json() as { messages: Array<{ subject: string }> }).messages;
-    expect(inbox.some((x) => x.subject.startsWith("5 settlers joined the occupiers in"))).toBe(true);
+    expect(inbox.some((x) => /^5 settlers arrived in .+ and became occupiers$/.test(x.subject))).toBe(true);
+  });
+
+  it("settlers sent to a conquered region become occupiers or stay settlers as ordered, convert both ways, and those kept there launch the next conquest", async () => {
+    const base = `/api/matches/${gameId}`;
+    const st = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json());
+    const pid = st.me.playerId;
+    const held = new Set((await db.select({ id: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), sql`(${matchRegions.ownerPlayerId} is not null or ${matchRegions.frozenAt} is not null)`))).map((r) => r.id));
+    const free = (id: string) => !held.has(id);
+    // A free chain by land: home, the conquered staging region, and the next target beyond it.
+    const chain = allRegions().flatMap((h) => (free(h.id) ? h.neighbors.filter(free).flatMap((s) => regionById(s)!.neighbors.filter((t) => t !== h.id && free(t)).map((t) => [h.id, s, t])) : []))[0]!;
+    const [home, staging, next] = chain as [string, string, string];
+    const at = (id: string) => and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, id));
+    const row = async (id: string) => (await db.select().from(matchRegions).where(at(id)))[0]!;
+    const before = await Promise.all(chain.map((id) => row(id)));
+    const put = async (id: string, over: Partial<typeof matchRegions.$inferInsert>) => {
+      const v = { ownerPlayerId: pid, conquered: false, popWorkers: 50, popOccupiers: 0, popSoldiers: 0, settlersHeld: 0, units: {}, buildings: {}, food: 5000, loyalty: 0.9, settledAt: new Date(st.match.now), ...over };
+      await db.insert(matchRegions).values({ matchId: gameId, regionId: id, assignment: { ...balance.start.assignment }, ...v }).onConflictDoUpdate({ target: [matchRegions.matchId, matchRegions.regionId], set: v });
+    };
+    const redis = createRedis();
+    const pub = new Publisher(redis);
+    const skip = async (iso: string) => {
+      const now = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json()).match.now;
+      await db.update(matches).set({ clockOffsetSeconds: sql`${matches.clockOffsetSeconds} + ${Math.ceil((Date.parse(iso) - Date.parse(now)) / 1000) + 5}` }).where(eq(matches.id, gameId));
+      await runDueJobs(db, pub, logger);
+    };
+    const send = (from: string, body: Record<string, unknown>) => Ben.call("POST", `${base}/regions/${from}/send`, { people: 0, cargo: {}, ...body });
+    const convert = (id: string, to: string, count: number) => Ben.call("POST", `${base}/regions/${id}/convert-settlers`, { to, count });
+    const newest = async () => ((await Ben.call("GET", `${base}/messages`)).json() as { messages: Array<{ subject: string }> }).messages.map((x) => x.subject);
+    const name = regionById(staging)!.name;
+    try {
+      await put(home, { popSoldiers: 40, units: { settler: 40 } });
+      await put(staging, { conquered: true, popSoldiers: 60, units: { rifleman: 60 } });
+
+      // The default: they become occupiers.
+      const joins = await send(home, { mission: "move", targetRegionId: staging, units: { settler: 6 } });
+      expect(joins.statusCode, joins.body).toBe(200);
+      await skip(joins.json().arrivesAt);
+      expect(await row(staging)).toMatchObject({ popOccupiers: 6, popSoldiers: 60, units: { rifleman: 60 }, settlersHeld: 0 });
+      expect(await newest()).toContain(`6 settlers arrived in ${name} and became occupiers`);
+
+      // Ordered to stay: units like any other, and no occupiers.
+      for (const mission of ["move", "reinforce"]) {
+        const stays = await send(home, { mission, targetRegionId: staging, units: { settler: 5 }, settlersStay: true });
+        expect(stays.statusCode, stays.body).toBe(200);
+        await skip(stays.json().arrivesAt);
+      }
+      let there = await row(staging);
+      expect(there).toMatchObject({ popOccupiers: 6, popSoldiers: 70, units: { rifleman: 60, settler: 10 }, settlersHeld: 10 });
+      expect(await newest()).toContain(`5 settlers arrived in ${name} and stayed settlers`);
+
+      // An order on the road from before the choice existed: the column's default, today's behaviour.
+      const now = new Date(matchStateView.parse((await Ben.call("GET", `${base}/state`)).json()).match.now);
+      const soon = new Date(now.getTime() + 60_000);
+      const [old] = await db.insert(armies).values({ matchId: gameId, playerId: pid, mission: "move", originRegionId: home, targetRegionId: staging, units: { settler: 1 }, cargo: {}, path: [home, staging], status: "outbound", departsAt: now, arrivesAt: soon }).returning();
+      await db.insert(jobs).values({ matchId: gameId, playerId: pid, regionId: staging, kind: "mission", refId: old!.id, startsAt: now, endsAt: soon });
+      await skip(soon.toISOString());
+      expect(await row(staging)).toMatchObject({ popOccupiers: 7, units: { settler: 10 }, settlersHeld: 10 });
+      expect(await newest()).toContain(`1 settler arrived in ${name} and became an occupier`);
+
+      // Both ways, nobody gained or lost, and never more than are there.
+      expect((await convert(staging, "occupiers", 4)).json()).toMatchObject({ settlers: 6, occupiers: 11 });
+      expect(await row(staging)).toMatchObject({ popOccupiers: 11, popSoldiers: 66, settlersHeld: 6 });
+      expect((await convert(staging, "settlers", 3)).json()).toMatchObject({ settlers: 9, occupiers: 8 });
+      there = await row(staging);
+      expect(there).toMatchObject({ popOccupiers: 8, popSoldiers: 69, settlersHeld: 9 });
+      expect(there.popSoldiers).toBe(Object.values(there.units).reduce((a, n) => a + n, 0));
+      expect((await convert(staging, "settlers", 9)).statusCode).toBe(409);
+      expect((await convert(staging, "occupiers", 10)).statusCode).toBe(409);
+      expect((await convert(home, "occupiers", 1)).statusCode).toBe(400);
+      expect((await Ann.call("POST", `${base}/regions/${staging}/convert-settlers`, { to: "settlers", count: 1 })).statusCode).toBe(403);
+
+      // The settlers kept there go on the next conquest, straight from the front.
+      await put(next, { ownerPlayerId: null, popWorkers: 5, units: { warrior: 1 } });
+      const march = await send(staging, { mission: "conquer", targetRegionId: next, units: { rifleman: 60, settler: 5 } });
+      expect(march.statusCode, march.body).toBe(200);
+      expect(await row(staging)).toMatchObject({ units: { settler: 4 }, settlersHeld: 4 });
+      await skip(march.json().arrivesAt);
+      expect(await row(next)).toMatchObject({ ownerPlayerId: pid, conquered: true, settlersHeld: 0 });
+      expect((await row(next)).popOccupiers).toBeCloseTo(5, 0);
+
+      // An evacuation brings settlers into a conquered region as settlers, not as occupiers.
+      const occupiersThen = (await row(staging)).popOccupiers;
+      const [left] = [await row(home)];
+      const flee = await Ben.call("POST", `${base}/regions/${home}/evacuate`, { toRegionId: staging });
+      expect(flee.statusCode, flee.body).toBe(200);
+      await skip(flee.json().arrivesAt);
+      expect((await row(staging)).units.settler).toBe(4 + (left!.units.settler ?? 0));
+      expect((await row(staging)).popOccupiers).toBeCloseTo(occupiersThen, 5);
+    } finally {
+      await redis.quit().catch(() => {});
+      const mine = await db.select({ id: armies.id }).from(armies).where(and(eq(armies.matchId, gameId), eq(armies.playerId, pid), or(inArray(armies.targetRegionId, chain), inArray(armies.originRegionId, chain))));
+      if (mine.length) await db.delete(jobs).where(and(eq(jobs.matchId, gameId), inArray(jobs.refId, mine.map((a) => a.id))));
+      if (mine.length) await db.delete(armies).where(inArray(armies.id, mine.map((a) => a.id)));
+      await db.delete(tradeRoutes).where(and(eq(tradeRoutes.matchId, gameId), inArray(tradeRoutes.fromRegionId, chain)));
+      for (const [i, id] of chain.entries()) {
+        if (before[i]) await db.update(matchRegions).set(before[i]!).where(at(id));
+        else await db.delete(matchRegions).where(at(id));
+      }
+    }
   });
 
   it("trains carry an attack to the target: quicker than on foot, out of the fight, kept with a conquest and home after a defeat, adding nothing to the loot", async () => {
@@ -1986,7 +2085,7 @@ describe("api routes", () => {
         const heading = loyaltyOutlook(shaky.regionId, capId, 0, 200, 0, 0.44, true).target;
         expect(heading, "the test region's loyalty must be heading under 44%").toBeLessThan(0.44);
         await db.update(matchRegions).set({ conquered: true, loyalty: 0.44, popWorkers: 200, popSoldiers: 0, popOccupiers: 0, food: 0, wood: 0, stone: 0, buildings: noLoyalty, settledAt: startedAt }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, shaky.regionId)));
-        if (helper) await db.update(matchRegions).set({ units: { ...(helper.units as Record<string, number>), settler: 30 }, loyalty: 1, conquered: false, settledAt: startedAt }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, helper.regionId)));
+        if (helper) await db.update(matchRegions).set({ units: { ...(helper.units as Record<string, number>), settler: 30 }, settlersHeld: 15, loyalty: 1, conquered: false, settledAt: startedAt }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, helper.regionId)));
         // Something already queued there, so the Temple has to go ahead of it.
         expect((await Ben.call("PUT", `${base}/advisors/economic/settings`, { minLevels: {}, useOtherRegions: true, skipRegions: [], population: "off", guardLoyalty: true, trainOccupiers: false })).statusCode).toBe(200);
         const first = await Ben.call("POST", `${base}/regions/${shaky.regionId}/build`, { buildingId: "huts" });
@@ -2002,9 +2101,10 @@ describe("api routes", () => {
         expect(routes.every((r) => r.priority), "its materials routes take the next free convoy").toBe(true);
         if (helper) {
           const columns = await db.select().from(armies).where(and(eq(armies.matchId, gameId), eq(armies.playerId, benPid), eq(armies.mission, "move"), eq(armies.status, "outbound"), eq(armies.targetRegionId, shaky.regionId)));
-          const settlers = columns.reduce((a, c) => a + (c.units.settler ?? 0), 0);
-          // 200 people need 20 occupiers; none are there.
-          expect(settlers).toBe(20);
+          // 200 people need 20 occupiers and none are there; the helper has 30 settlers, but its player keeps 15 of them there.
+          expect(columns.filter((c) => c.originRegionId === helper.regionId).reduce((a, c) => a + (c.units.settler ?? 0), 0)).toBe(15);
+          expect(columns.every((c) => !c.settlersStay)).toBe(true);
+          await db.update(matchRegions).set({ settlersHeld: 0 }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, helper.regionId)));
           await db.delete(armies).where(inArray(armies.id, columns.map((c) => c.id)));
         }
         const hist = (await Ben.call("GET", `${base}/advisors/economic/history`)).json() as { events: { action: string; regionId: string | null; text: string }[] };

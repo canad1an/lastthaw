@@ -12,13 +12,26 @@ const MISSIONS: Array<{ id: MissionKind; label: string; hint: string }> = [
   { id: "raid", label: "Raid", hint: "Fight, then carry off unprotected stock." },
   { id: "conquer", label: "Conquer", hint: "Fight, then settlers you bring occupy the region (at least five)." },
   { id: "scout", label: "Scout", hint: "Look at the region and come back." },
-  { id: "move", label: "Move", hint: "Move units and people to a region of yours or an ally's. Settlers sent to a conquered region of yours become occupiers." },
+  { id: "move", label: "Move", hint: "Move units and people to a region of yours or an ally's. Settlers sent to a conquered region of yours become occupiers, unless you choose to keep them settlers." },
   { id: "reinforce", label: "Reinforce", hint: "Same as move, for allies." },
   { id: "transport", label: "Send resources", hint: "Caravans (500 each) carry goods to your own or an ally's region. For regular deliveries use the Routes tab." },
   { id: "patrol", label: "Patrol", hint: "Ships only: hold the sea lane to the chosen coast for 12 hours and fight any enemy ship that uses it." },
   { id: "airstrike", label: "Airstrike", hint: "Bombers only: fly straight to the target from an Airfield, strike its defenders and fly home. Nothing is taken or held; walls do not stop bombs, an Anti-air battery shoots a share down." },
   { id: "expedition", label: "Expedition", hint: "Three or more soldiers into a region at least three hops away that you have never seen. They may find an artifact (a free tech), a hoard of iron, a tale that lifts loyalty, or an ambush." },
 ];
+
+/** What the send form holds. It lives with the match page: picking a target on a phone closes the region screen and opens it again. */
+export interface SendDraft {
+  /** The region the units, people and goods were chosen in; the mission carries over to any region. */
+  regionId: string | null;
+  mission: MissionKind;
+  units: Record<string, number>;
+  people: number;
+  cargo: Record<string, number>;
+  /** Settlers bound for a conquered region stay settlers instead of joining its occupiers. */
+  settlersStay: boolean;
+}
+export const EMPTY_DRAFT: SendDraft = { regionId: null, mission: "raid", units: {}, people: 0, cargo: {}, settlersStay: false };
 
 /** Compose and send an army from an owned region. The target is picked on the map. */
 export function SendArmy({
@@ -28,7 +41,8 @@ export function SendArmy({
   target,
   onPickTarget,
   onClearTarget,
-  clockOffsetMs,
+  draft,
+  onDraft,
 }: {
   matchId: string;
   state: MatchStateView;
@@ -36,13 +50,13 @@ export function SendArmy({
   target: string | null;
   onPickTarget: (picking: boolean) => void;
   onClearTarget: () => void;
-  clockOffsetMs: number;
+  draft: SendDraft;
+  onDraft: (d: SendDraft) => void;
 }) {
   const qc = useQueryClient();
-  const [mission, setMission] = useState<MissionKind>("raid");
-  const [units, setUnits] = useState<Record<string, number>>({});
-  const [people, setPeople] = useState(0);
-  const [cargo, setCargo] = useState<Record<string, number>>({});
+  const form = draft.regionId === owned.regionId ? draft : { ...EMPTY_DRAFT, regionId: owned.regionId, mission: draft.mission };
+  const { mission, units, people, cargo, settlersStay } = form;
+  const edit = (change: Partial<SendDraft>) => onDraft({ ...form, ...change });
   const [picking, setPicking] = useState(false);
   useEffect(() => onPickTarget(picking), [picking, onPickTarget]);
   useEffect(() => {
@@ -50,7 +64,8 @@ export function SendArmy({
   }, [target]);
 
   const available = Object.entries(owned.units).filter(([, n]) => n > 0);
-  const chosen = Object.fromEntries(Object.entries(units).filter(([, n]) => n > 0));
+  // Never more than are still here: some may have left since they were picked.
+  const chosen = Object.fromEntries(available.map(([id, n]) => [id, Math.min(units[id] ?? 0, n)] as const).filter(([, n]) => n > 0));
   const speed = Object.keys(chosen).length ? armySpeed(chosen) : 5;
   const route = useQuery({
     queryKey: ["route", matchId, owned.regionId, target, speed, JSON.stringify(chosen)],
@@ -58,12 +73,10 @@ export function SendArmy({
     enabled: !!target && target !== owned.regionId,
   });
   const send = useMutation({
-    mutationFn: () => api.sendArmy(matchId, owned.regionId, { mission, targetRegionId: target!, units: chosen, people: mission === "conquer" ? 0 : people, cargo }),
+    mutationFn: () => api.sendArmy(matchId, owned.regionId, { mission, targetRegionId: target!, units: chosen, people: mission === "conquer" ? 0 : people, cargo, settlersStay: choosesArrival && settlersStay }),
     onSuccess: () => {
       play("send");
-      setUnits({});
-      setPeople(0);
-      setCargo({});
+      onDraft({ ...EMPTY_DRAFT, regionId: owned.regionId, mission });
       // The target is cleared so a second army is never sent to the same region by accident.
       onClearTarget();
       void qc.invalidateQueries({ queryKey: keys.matchState(matchId) });
@@ -71,6 +84,8 @@ export function SendArmy({
   });
   const targetRegion = target ? regionById(target) : null;
   const settlers = chosen.settler ?? 0;
+  // Settlers reaching a conquered region of mine either join its occupiers or stay settlers: the player says which.
+  const choosesArrival = (mission === "move" || mission === "reinforce") && settlers > 0 && state.owned.some((o) => o.regionId === target && o.conquered);
   const settlersHome = owned.units.settler ?? 0;
   const settleOk = mission !== "settle" || (settlers >= balance.settle.settlersRequired && Object.keys(chosen).every((id) => id === "settler"));
   const conquerOk = mission !== "conquer" || (settlers >= balance.conquest.occupiersRequired && Object.keys(chosen).some((id) => id !== "settler"));
@@ -91,7 +106,8 @@ export function SendArmy({
         {MISSIONS.map((m) => (
           <button
             key={m.id}
-            onClick={() => setMission(m.id)}
+            onClick={() => edit({ mission: m.id })}
+            aria-pressed={mission === m.id}
             title={m.hint}
             className={`rounded px-2 py-1 text-xs ${mission === m.id ? "bg-sky-500 text-slate-950" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`}
           >
@@ -112,7 +128,7 @@ export function SendArmy({
           Travel: {formatCountdown(route.data.seconds)} · {route.data.path!.length - 1} legs{route.data.usesSea ? " · by sea" : ""}
         </p>
       )}
-      ''{barred.length > 0 && (
+      {barred.length > 0 && (
         <p className="text-xs text-amber-300">
           {barred.map((id) => `${unitById.get(id)?.name ?? id}s`).join(" and ")} cannot go on this mission{attack ? "; only Trains and Trucks carry an attack" : ""}. Leave them behind.
         </p>
@@ -146,12 +162,12 @@ export function SendArmy({
                 type="range"
                 min={0}
                 max={n}
-                value={units[id] ?? 0}
-                onChange={(e) => setUnits((u) => ({ ...u, [id]: Number(e.target.value) }))}
+                value={chosen[id] ?? 0}
+                onChange={(e) => edit({ units: { ...units, [id]: Number(e.target.value) } })}
                 className="accent-sky-500"
               />
-              <button className="text-right tabular-nums text-slate-300 hover:text-white" onClick={() => setUnits((u) => ({ ...u, [id]: u[id] === n ? 0 : n }))} title="All / none">
-                {units[id] ?? 0}/{n}
+              <button className="text-right tabular-nums text-slate-300 hover:text-white" onClick={() => edit({ units: { ...units, [id]: chosen[id] === n ? 0 : n } })} title="All / none">
+                {chosen[id] ?? 0}/{n}
               </button>
             </li>
           ))}
@@ -161,8 +177,22 @@ export function SendArmy({
       {(mission === "move" || mission === "reinforce") && (
         <label className="flex items-center gap-2">
           <span className="w-24 text-slate-400">People</span>
-          <input type="number" min={0} max={Math.floor(owned.popWorkers)} value={people} onChange={(e) => setPeople(Math.max(0, Number(e.target.value)))} className="w-24 rounded border border-slate-700 bg-slate-900 px-2 py-1" />
+          <input type="number" min={0} max={Math.floor(owned.popWorkers)} value={people} onChange={(e) => edit({ people: Math.max(0, Number(e.target.value)) })} className="w-24 rounded border border-slate-700 bg-slate-900 px-2 py-1" />
         </label>
+      )}
+      {choosesArrival && (
+        <fieldset className="space-y-1 rounded border border-slate-800 px-2 py-1.5">
+          <legend className="px-1 text-xs text-slate-400">On arrival, the settlers</legend>
+          {([false, true] as const).map((stay) => (
+            <label key={String(stay)} className="flex items-start gap-2 py-0.5">
+              <input type="radio" name="settlers-arrival" checked={settlersStay === stay} onChange={() => edit({ settlersStay: stay })} className="mt-1 accent-sky-500" />
+              <span>
+                {stay ? "Stay as settlers" : "Become occupiers"}
+                <span className="block text-xs text-slate-400">{stay ? "Ready there for your next Conquer or Settle. No help to loyalty." : `They hold the region loyal: it needs ${balance.conquest.occupiersPerHundred} for every 100 people.`}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
       )}
       {mission === "conquer" && (
         <p className={`text-xs ${settlersHome < balance.conquest.occupiersRequired ? "text-amber-300" : settlers < balance.conquest.occupiersRequired ? "text-slate-400" : "text-emerald-400"}`}>
@@ -181,7 +211,7 @@ export function SendArmy({
             return (
               <label key={k} className="flex items-center gap-2">
                 <span className="w-24 capitalize text-slate-400">{k}</span>
-                <input type="number" min={0} max={Math.floor(have)} value={cargo[k] ?? 0} onChange={(e) => setCargo((c) => ({ ...c, [k]: Math.max(0, Number(e.target.value)) }))} className="w-24 rounded border border-slate-700 bg-slate-900 px-2 py-1" />
+                <input type="number" min={0} max={Math.floor(have)} value={cargo[k] ?? 0} onChange={(e) => edit({ cargo: { ...cargo, [k]: Math.max(0, Number(e.target.value)) } })} className="w-24 rounded border border-slate-700 bg-slate-900 px-2 py-1" />
                 <span className="text-xs text-slate-500">of {fmt(have)}</span>
               </label>
             );

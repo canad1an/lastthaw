@@ -6,7 +6,7 @@ import { useNow } from "../hooks/useNow.js";
 import { Button, Card, CardHeader, ConfirmDialog, ErrorText, fmt, signed } from "./ui.js";
 import { UnitIcon } from "./UnitIcon.js";
 import { Countdown, CostLine, JobTime } from "./Countdown.js";
-import { SendArmy } from "./ArmyPanel.js";
+import { SendArmy, type SendDraft } from "./ArmyPanel.js";
 import { ColonizePanel } from "./ColonizePanel.js";
 import { EvacuatePanel } from "./EvacuatePanel.js";
 import { BeforeAfter, Tooltip } from "./Tooltip.js";
@@ -23,6 +23,8 @@ interface Props {
   /** Army target picked on the map, and a way to enter picking mode. */
   target: string | null;
   onPickTarget: (picking: boolean) => void;
+  draft: SendDraft;
+  onDraft: (d: SendDraft) => void;
   /** Forget the picked target (after a send, so the next army needs a fresh pick). */
   onClearTarget: () => void;
 }
@@ -31,7 +33,7 @@ export type RegionTab = "overview" | "build" | "train" | "units";
 type Tab = RegionTab;
 
 /** The desktop card: a header with the name and a close button around the shared body. */
-export function RegionPanel({ matchId, state, regionId, clockOffsetMs, onClose, target, onPickTarget, onClearTarget }: Props) {
+export function RegionPanel({ matchId, state, regionId, clockOffsetMs, onClose, target, onPickTarget, onClearTarget, draft, onDraft }: Props) {
   const region = regionById(regionId);
   const myNote = state.notes.find((n) => n.regionId === regionId) ?? null;
   const [tab, setTab] = useState<Tab>("overview");
@@ -58,7 +60,7 @@ export function RegionPanel({ matchId, state, regionId, clockOffsetMs, onClose, 
   );
   return (
     <Card className="space-y-3">
-      <RegionBody matchId={matchId} state={state} regionId={regionId} clockOffsetMs={clockOffsetMs} tab={tab} onTab={setTab} target={target} onPickTarget={onPickTarget} onClearTarget={onClearTarget} title={title} />
+      <RegionBody matchId={matchId} state={state} regionId={regionId} clockOffsetMs={clockOffsetMs} tab={tab} onTab={setTab} target={target} onPickTarget={onPickTarget} onClearTarget={onClearTarget} draft={draft} onDraft={onDraft} title={title} />
     </Card>
   );
 }
@@ -67,7 +69,7 @@ export function RegionPanel({ matchId, state, regionId, clockOffsetMs, onClose, 
  * What a region shows once you are looking at it: resources, notes, and for your own land the overview, build, train
  * and units tabs with the queue beneath. The desktop wraps it in a card; a phone gives it a whole screen.
  */
-export function RegionBody({ matchId, state, regionId, clockOffsetMs, tab, onTab, target, onPickTarget, onClearTarget, title }: Omit<Props, "onClose"> & { tab: RegionTab; onTab: (t: RegionTab) => void; title?: ReactNode }) {
+export function RegionBody({ matchId, state, regionId, clockOffsetMs, tab, onTab, target, onPickTarget, onClearTarget, draft, onDraft, title }: Omit<Props, "onClose"> & { tab: RegionTab; onTab: (t: RegionTab) => void; title?: ReactNode }) {
   const region = regionById(regionId);
   const owned = state.owned.find((o) => o.regionId === regionId) ?? null;
   const sighted = state.sighted.find((s) => s.regionId === regionId) ?? null;
@@ -129,7 +131,7 @@ export function RegionBody({ matchId, state, regionId, clockOffsetMs, tab, onTab
         {tab === "units" && (
           <>
             <ArmyTab matchId={matchId} owned={owned} state={state} />
-            <SendArmy matchId={matchId} state={state} owned={owned} target={target} onPickTarget={onPickTarget} onClearTarget={onClearTarget} clockOffsetMs={clockOffsetMs} />
+            <SendArmy matchId={matchId} state={state} owned={owned} target={target} onPickTarget={onPickTarget} onClearTarget={onClearTarget} draft={draft} onDraft={onDraft} />
           </>
         )}
         <QueueList matchId={matchId} state={state} regionId={regionId} clockOffsetMs={clockOffsetMs} />
@@ -845,6 +847,60 @@ function NextAge({ age, items }: { age: number; items: Array<{ name: string; des
   );
 }
 
+/** A conquered region's occupiers, and turning settlers into them or back. */
+function Occupiers({ matchId, owned, state }: { matchId: string; owned: OwnedRegionView; state: MatchStateView }) {
+  const qc = useQueryClient();
+  const [count, setCount] = useState<number | null>(null);
+  const settlers = owned.units.settler ?? 0;
+  const occupiers = Math.floor(owned.popOccupiers + 1e-6);
+  const n = count ?? balance.conquest.occupiersRequired;
+  const m = useMutation({
+    mutationFn: (to: "occupiers" | "settlers") => api.convertSettlers(matchId, owned.regionId, to, n),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.matchState(matchId) }),
+  });
+  const pop = owned.popWorkers + owned.popSoldiers + owned.popOccupiers;
+  const outlook = (occ: number) => loyaltyOutlook(owned.regionId, state.me.capitalRegionId, owned.effects.loyalty, pop, occ, owned.loyalty, owned.conquered);
+  const now = outlook(owned.popOccupiers);
+  const less = outlook(Math.max(0, owned.popOccupiers - n));
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const canLeave = n >= 1 && n <= occupiers;
+  return (
+    <section className="space-y-1.5 rounded border border-slate-800 px-2 py-1.5" aria-label="Occupiers">
+      <p className="flex items-baseline justify-between gap-2">
+        <span>Occupiers</span>
+        <span className="tabular-nums text-slate-300">
+          {occupiers} <span className="text-xs text-slate-500">of {Math.ceil(now.occupiersNeeded)} needed</span>
+        </span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          value={n === 0 ? "" : n}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setCount(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+          className="w-16 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right"
+          aria-label="How many to convert"
+        />
+        <Button variant="ghost" className="px-2 py-1 text-xs" disabled={n < 1 || n > settlers || m.isPending} onClick={() => m.mutate("occupiers")}>
+          Settlers to occupiers
+        </Button>
+        <Button variant="ghost" className="px-2 py-1 text-xs" disabled={!canLeave || m.isPending} onClick={() => m.mutate("settlers")}>
+          Occupiers to settlers
+        </Button>
+      </div>
+      {canLeave && less.target < now.target - 0.0005 && (
+        <p className={`text-xs ${less.target < less.rebelBelow ? "text-rose-300" : "text-amber-300"}`}>
+          Turning {n} occupier{n === 1 ? "" : "s"} into settlers lowers the loyalty target from {pct(now.target)} to {pct(less.target)}
+          {less.target < less.rebelBelow ? `; below ${pct(less.rebelBelow)} the region can rebel` : ""}.
+        </p>
+      )}
+      <ErrorText>{m.error?.message}</ErrorText>
+    </section>
+  );
+}
+
 function ArmyTab({ matchId, owned, state }: { matchId: string; owned: OwnedRegionView; state: MatchStateView }) {
   const qc = useQueryClient();
   const entries = Object.entries(owned.units).filter(([, n]) => n > 0);
@@ -886,6 +942,7 @@ function ArmyTab({ matchId, owned, state }: { matchId: string; owned: OwnedRegio
           ))}
         </ul>
       )}
+      {owned.conquered && <Occupiers key={owned.regionId} matchId={matchId} owned={owned} state={state} />}
       <p className="text-xs text-slate-500">Defence bonus from buildings: +{Math.round(owned.effects.defense * 100)}%</p>
       {entries.length > 0 && (
         <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2">

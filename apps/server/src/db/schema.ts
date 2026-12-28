@@ -235,6 +235,8 @@ export const matchRegions = pgTable(
     buildings: jsonb("buildings").$type<Record<string, number>>().notNull().default({}),
     /** Stationed units by unit id. Sum equals popSoldiers. */
     units: jsonb("units").$type<Record<string, number>>().notNull().default({}),
+    /** Of the settlers in `units`, how many the player keeps here on purpose: advisors leave them alone. Read it through heldSettlers(). */
+    settlersHeld: integer("settlers_held").notNull().default(0),
     loyalty: doublePrecision("loyalty").notNull().default(1),
     frozenAt: timestamp("frozen_at", { withTimezone: true }),
     /** Production multiplier from the ice taper (1 = untouched). Updated by the daily ice step. */
@@ -314,6 +316,8 @@ export const armies = pgTable(
     note: text("note"),
     /** Sea lane held by a patrol ("a|b", region ids sorted). */
     lane: text("lane"),
+    /** Settlers aboard stay settlers on reaching a conquered region of the sender's, instead of joining its occupiers. */
+    settlersStay: boolean("settlers_stay").notNull().default(false),
     originRegionId: text("origin_region_id").notNull(),
     targetRegionId: text("target_region_id").notNull(),
     units: jsonb("units").$type<Record<string, number>>().notNull().default({}),

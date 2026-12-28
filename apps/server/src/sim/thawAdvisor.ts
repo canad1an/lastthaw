@@ -4,6 +4,7 @@
  * route, the capital is moved out of the ice's path before its wagon would be too late, and while land is being lost
  * she settles free regions on the warm side. Nothing is spared the ice; she only gets your people out ahead of it.
  */
+import { spareSettlers } from "./occupiers.js";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { balance, capitalMover, capitalSpeed, distanceKm, findRoute, paceFor, freezeDayForLatitude, regionById, travelSeconds, unitById, type AdvisorReport, type AdvisorSuggestion } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
@@ -181,7 +182,7 @@ export async function thawPass(db: Db, m: MatchRow, p: PlayerRow, a: AdvisorRow,
         return !row || (!row.ownerPlayerId && !row.frozenAt && row.popWorkers + row.popSoldiers + row.popOccupiers < 1 && unitTotal(row.units) === 0);
       });
       // Settlers come from the safe region holding the most, else the most populous one; the colony is the nearest free land that lasts longest.
-      const source = [...safe].sort((u, v) => (v.row.units.settler ?? 0) - (u.row.units.settler ?? 0) || v.row.popWorkers - u.row.popWorkers)[0]!;
+      const source = [...safe].sort((u, v) => spareSettlers(v.row) - spareSettlers(u.row) || v.row.popWorkers - u.row.popWorkers)[0]!;
       const target = free
         .map((id) => ({ id, r: route(source.row.regionId, id), day: freezeDayForLatitude(Math.abs(regionById(id)!.lat)) }))
         .filter((o) => o.r)
@@ -189,7 +190,7 @@ export async function thawPass(db: Db, m: MatchRow, p: PlayerRow, a: AdvisorRow,
       if (!target) suggestions.push({ regionId: source.row.regionId, text: `No free land on the warm side can be reached from ${name(source.row.regionId)}; take some from a neighbour, or hire the Military advisor to.` });
       else {
         const need = balance.settle.settlersRequired;
-        const have = source.row.units.settler ?? 0;
+        const have = spareSettlers(source.row);
         if (have >= need) {
           const err = await attempt(() => sendArmy(ctx, source.row.regionId, { mission: "settle", targetRegionId: target.id, units: { settler: need }, people: 0, cargo: {} }));
           if (err) {

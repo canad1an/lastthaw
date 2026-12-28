@@ -414,7 +414,8 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
         .sort((a, b) => b.popSoldiers - a.popSoldiers)[0];
       if (!donor || donor.popSoldiers < 4) continue;
       const send: Record<string, number> = {};
-      for (const [id, n] of Object.entries(donor.units)) send[id] = Math.floor(n * 0.6);
+      // Settlers stay: they do not fight, and in a conquered region they would turn into occupiers.
+      for (const [id, n] of Object.entries(donor.units)) if (id !== "settler") send[id] = Math.floor(n * 0.6);
       await attempt(() => sendArmy(ctx, donor.regionId, { mission: "move", targetRegionId: target, units: send, people: 0, cargo: {} }));
     }
   }

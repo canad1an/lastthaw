@@ -4,7 +4,7 @@ import { PhoneScreen } from "./PhoneScreen.js";
 import { PANEL_TITLES, type PanelId, type Screen } from "./screens.js";
 import { MenuPanelBody, type MenuData, type MenuId } from "../TopMenu.js";
 import { RegionBody, NOTE_HEX, type RegionTab } from "../RegionPanel.js";
-import { IncomingWarnings } from "../ArmyPanel.js";
+import { IncomingWarnings, type SendDraft } from "../ArmyPanel.js";
 import { RefugeePanel } from "../RefugeePanel.js";
 import { ActivityPanel } from "../ActivityPanel.js";
 import { TradeRoutesPanel } from "../TradeRoutesPanel.js";
@@ -28,6 +28,8 @@ export interface PhoneShellProps {
   target: string | null;
   onPickTarget: (picking: boolean) => void;
   onClearTarget: () => void;
+  draft: SendDraft;
+  onDraft: (d: SendDraft) => void;
   finished: boolean;
   eliminated: boolean;
   onOpenSummary: () => void;
@@ -58,6 +60,8 @@ export function PhoneShell(p: PhoneShellProps) {
           target={p.target}
           onPickTarget={p.onPickTarget}
           onClearTarget={p.onClearTarget}
+          draft={p.draft}
+          onDraft={p.onDraft}
         />
       </PhoneScreen>
     );

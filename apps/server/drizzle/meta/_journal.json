@@ -421,6 +421,13 @@
       "when": 1797349430917,
       "tag": "0059_overflow_to",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798427912906,
+      "tag": "0060_settlers_stay",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { balance, colonizeBody, findRoute, paceFor, isAirGroup, airRoute, armySpeed, sendArmyBody, travelSeconds, setCapitalBody, regionById, rallyBody, unitById, techEffectsOf } from "@lastthaw/shared";
+import { balance, colonizeBody, convertSettlersBody, findRoute, paceFor, isAirGroup, airRoute, armySpeed, sendArmyBody, travelSeconds, setCapitalBody, regionById, rallyBody, unitById, techEffectsOf } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { armies, jobs, matchRegions, matches, playerTechs, players, tradeRoutes } from "../db/schema.js";
 import { matchNow } from "../sim/clock.js";
@@ -8,6 +8,7 @@ import { requireUser } from "../auth/session.js";
 import type { Publisher } from "../realtime/publish.js";
 import { httpError, requireRunning, sendArmy, type CommandContext } from "../sim/commands.js";
 import { disbandUnits, evacuateRegion } from "../sim/evacuate.js";
+import { convertSettlers } from "../sim/occupiers.js";
 import { relocateCapital } from "../sim/capital.js";
 import { waySetsFor } from "../sim/regions.js";
 import { alliesOf } from "../sim/alliances.js";
@@ -123,6 +124,17 @@ export async function armyRoutes(app: FastifyInstance, opts: { db: Db; publisher
     const r = await disbandUnits(ctx, regionId, units);
     await publisher.toPlayer(matchId, ctx.p.id, "region.updated", { regionId });
     return { ok: true, disbanded: r.disbanded };
+  });
+
+  /** In a conquered region: settlers standing there join its occupiers, or occupiers become settlers again. */
+  app.post("/api/matches/:id/regions/:regionId/convert-settlers", async (req) => {
+    const user = requireUser(req);
+    const { id: matchId, regionId } = regionParams.parse(req.params);
+    const { to, count } = convertSettlersBody.parse(req.body);
+    const ctx = await loadContext(matchId, user.id);
+    const r = await convertSettlers(ctx, regionId, to, count);
+    await publisher.toPlayer(matchId, ctx.p.id, "region.updated", { regionId });
+    return { ok: true, ...r };
   });
 
   /**

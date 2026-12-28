@@ -28,7 +28,7 @@ import { noteBadges, overlayBadges, useOverlays, advisorBadges, battleBadges, RE
 import { MapScope, mapAssets } from "../map/activeMap.js";
 import { BattleWindow } from "../components/BattleWindow.js";
 import { setMusicAge } from "../audio/sound.js";
-import { IncomingWarnings } from "../components/ArmyPanel.js";
+import { EMPTY_DRAFT, IncomingWarnings, type SendDraft } from "../components/ArmyPanel.js";
 import { ActivityPanel } from "../components/ActivityPanel.js";
 import { ChatChannel } from "../components/Chat.js";
 import { TradeRoutesPanel } from "../components/TradeRoutesPanel.js";
@@ -328,6 +328,8 @@ function GameView({ matchId, state, rtStatus }: { matchId: string; state: MatchS
   const [selected, setSelected] = useState<string | null>(state.me.capitalRegionId);
   const [picking, setPicking] = useState(false);
   const [target, setTarget] = useState<string | null>(null);
+  // The send form outlives the region screen, which a phone closes while a target is picked on the map.
+  const [draft, setDraft] = useState<SendDraft>(EMPTY_DRAFT);
   // Phone layout: the side panel is a bottom sheet. Selecting a region opens it halfway; tapping the same region again opens it fully.
   const [sheet, setSheet] = useState<SheetStop>("half");
   // Phones: the map is the home screen and everything else is a screen pushed over it, so Back always makes sense.
@@ -674,6 +676,8 @@ function GameView({ matchId, state, rtStatus }: { matchId: string; state: MatchS
             target={target}
             onPickTarget={onPickTarget}
             onClearTarget={() => setTarget(null)}
+            draft={draft}
+            onDraft={setDraft}
             finished={finished}
             eliminated={eliminated}
             onOpenSummary={() => setSummaryOpen(true)}
@@ -715,7 +719,7 @@ function GameView({ matchId, state, rtStatus }: { matchId: string; state: MatchS
           </button>
         )}
         {selected ? (
-          <RegionPanel matchId={matchId} state={state} regionId={selected} clockOffsetMs={clockOffsetMs} onClose={() => setSelected(null)} target={target} onPickTarget={onPickTarget} onClearTarget={() => setTarget(null)} />
+          <RegionPanel matchId={matchId} state={state} regionId={selected} clockOffsetMs={clockOffsetMs} onClose={() => setSelected(null)} target={target} onPickTarget={onPickTarget} onClearTarget={() => setTarget(null)} draft={draft} onDraft={setDraft} />
         ) : (
           <Card>
             <p className="text-sm text-slate-400">Tap a region to see it. Your regions are in your colour, the flag marks your capital, and dashed outlines are unclaimed land you can settle.</p>

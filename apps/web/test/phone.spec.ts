@@ -1,5 +1,6 @@
 import { test, expect, request as playwrightRequest, type Page, type APIRequestContext } from "@playwright/test";
 import postgres from "postgres";
+import { regionById } from "@lastthaw/shared";
 
 /**
  * The match page on phones: every screen must fit the width of the device. A screen that is wider than
@@ -153,5 +154,85 @@ test.describe("the match page on a phone", () => {
     await back(page);
     await expect(page.getByRole("button", { name: "Back" })).toHaveCount(0);
     info.annotations.push({ type: "device", description: `${info.project.name} ${page.viewportSize()!.width}x${page.viewportSize()!.height}` });
+  });
+
+  test("picking a target keeps the mission and units, and settlers bound for a conquered region get a choice", async ({ page }, info) => {
+    // A conquered region next to the capital, held by the player, and settlers at home.
+    const sql = postgres(DATABASE_URL, { max: 1, onnotice: () => {} });
+    let staging = "";
+    try {
+      const [me] = await sql<{ id: string; capital: string }[]>`select p.id, p.capital_region_id as capital from players p join users u on u.id = p.user_id where p.match_id = ${f.matchId}::uuid and u.email = ${f.email}`;
+      staging = regionById(me!.capital)!.neighbors[0]!;
+      await sql`update match_regions set units = '{"settler": 8}'::jsonb, pop_soldiers = 8, food = 5000 where match_id = ${f.matchId}::uuid and region_id = ${me!.capital}`;
+      await sql`delete from match_regions where match_id = ${f.matchId}::uuid and region_id = ${staging}`;
+      await sql`insert into match_regions (match_id, region_id, owner_player_id, conquered, pop_workers, pop_occupiers, pop_soldiers, units, food, loyalty, assignment, settled_at)
+        select match_id, ${staging}, owner_player_id, true, 80, 10, 6, '{"settler": 6}'::jsonb, 5000, 0.8, assignment, settled_at from match_regions where match_id = ${f.matchId}::uuid and region_id = ${me!.capital}`;
+    } finally {
+      await sql.end();
+    }
+    await page.addInitScript(() => localStorage.clear());
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(f.email);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password").press("Enter");
+    await page.waitForURL(/\/matches/);
+    await page.goto(`/match/${f.slug}`);
+    const go = page.getByRole("button", { name: "Let's go" });
+    await go.waitFor({ state: "visible", timeout: 20_000 });
+    await go.click();
+    await page.getByRole("button", { name: "Region" }).click();
+    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: "units", exact: true }).click();
+
+    // The map reads presses, not clicks. The press is sent to the region itself, wherever the map is scrolled or zoomed to.
+    const tapMap = async (id: string) => {
+      await page.locator(`[data-region="${id}"]`).first().evaluate((el) => {
+        el.setPointerCapture = () => {};
+        const at = { bubbles: true, pointerId: 1, isPrimary: true, clientX: 100, clientY: 200 };
+        el.dispatchEvent(new PointerEvent("pointerdown", at));
+        el.dispatchEvent(new PointerEvent("pointerup", at));
+      });
+      await page.waitForTimeout(500);
+    };
+    const tapRegion = async (id: string) => {
+      await expect(page.getByText("Tap a region to target it")).toBeVisible();
+      await tapMap(id);
+    };
+    // Conquer stays Conquer, with the units already chosen, once the target is picked on the map.
+    await page.getByRole("button", { name: "Conquer", exact: true }).click();
+    await page.getByRole("button", { name: "0/8" }).click();
+    await page.getByRole("button", { name: "Pick target" }).click();
+    await tapRegion(staging);
+    await expect(page.getByRole("button", { name: "Conquer", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Raid", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("button", { name: "8/8" })).toBeVisible();
+    await expect(page.getByRole("radio")).toHaveCount(0);
+
+    // Move, the same, and now the settlers' choice: occupiers unless told otherwise.
+    await page.getByRole("button", { name: "Move", exact: true }).click();
+    await page.getByRole("button", { name: "Pick target" }).click();
+    await tapRegion(staging);
+    await expect(page.getByRole("button", { name: "Move", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("radio", { name: /Become occupiers/ })).toBeChecked();
+    await page.getByRole("radio", { name: /Stay as settlers/ }).check();
+    await page.getByRole("radio", { name: /Stay as settlers/ }).scrollIntoViewIfNeeded();
+    await expectFits(page, "send-settlers-choice");
+    const sent = page.waitForRequest((r) => r.url().endsWith("/send") && r.method() === "POST");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    expect((await sent).postDataJSON()).toMatchObject({ mission: "move", targetRegionId: staging, units: { settler: 8 }, settlersStay: true });
+
+    // The conquered region's own Units tab: its occupiers, the warning, and both conversions.
+    await back(page);
+    await tapMap(staging);
+    await page.getByRole("button", { name: "units", exact: true }).click();
+    const box = page.getByRole("region", { name: "Occupiers" });
+    await expect(box).toContainText("10 of 10 needed");
+    await expect(box).toContainText("lowers the loyalty target");
+    await expectFits(page, "occupiers");
+    await box.getByRole("button", { name: "Occupiers to settlers" }).click();
+    await expect(box).toContainText("5 of 10 needed");
+    await box.getByRole("button", { name: "Settlers to occupiers" }).click();
+    await expect(box).toContainText("10 of 10 needed");
+    info.annotations.push({ type: "region", description: staging });
   });
 });
