@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, sql, gt } from "drizzle-orm";
 import { pickObjective, placeBounty, resolveObjective } from "./objectives.js";
-import { allRegions, balance, distanceKm, effectsOf, applyTechEffects, iceLatitudeOnDay, regionById, armySpeed, travelSeconds, findRoute, type UnitCounts, unitById } from "@lastthaw/shared";
+import { allRegions, balance, distanceKm, effectsOf, applyTechEffects, iceLatitudeOnDay, regionById, armySpeed, travelSeconds, findRoute, type UnitCounts, unitName } from "@lastthaw/shared";
 import { armies, events, jobs, matchRegions, mercenaryOffers, players } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
 import { ownerTechEffects, settleAndLockRegion, type MatchRegionRow, type Tx } from "./regions.js";
@@ -48,7 +48,7 @@ async function ownedRows(tx: Tx, matchId: string): Promise<MatchRegionRow[]> {
 
 // ---------------------------------------------------------------- mercenaries
 
-const COMPANIES = ["the Grey Wolves", "the Ashen Blades", "the Northmen of Varr", "the Free Lances", "the Sons of Frost", "the Black Banner", "the Ember Guard", "the Hollow Hill Company", "the Wanderers", "the Iron Hands"];
+const COMPANIES = ["the Gray Wolves", "the Ashen Blades", "the Northmen of Varr", "the Free Lances", "the Sons of Frost", "the Black Banner", "the Ember Guard", "the Hollow Hill Company", "the Wanderers", "the Iron Hands"];
 
 /** A company or two for hire, for half a day; they fight for whoever pays iron. */
 async function offerMercenaries(tx: Tx, m: MatchRow, now: Date, day: number, rng: () => number): Promise<void> {
@@ -80,7 +80,7 @@ export async function hireMercenaries(tx: Tx, m: MatchRow, p: { id: string; name
   await recordSpend(tx, m, p.id, "military", { iron: o.iron });
   const leaves = new Date(now.getTime() + hoursMs(m, c.hours));
   await tx.insert(jobs).values({ matchId: m.id, playerId: p.id, kind: "merc_expire", refId: o.unitId, payload: { company: o.company, qty: o.qty }, startsAt: now, endsAt: leaves });
-  await notify(tx, m.id, p.id, "system", `${o.company[0]!.toUpperCase()}${o.company.slice(1)} (${o.qty} ${unitById.get(o.unitId)?.name ?? o.unitId}) have reported to your capital. They leave in ${c.hours} hours.`, { regionId: capital.regionId, mercenaries: true, leaves: leaves.toISOString() });
+  await notify(tx, m.id, p.id, "system", `${o.company[0]!.toUpperCase()}${o.company.slice(1)} (${o.qty} ${unitName(o.unitId, o.qty)}) have reported to your capital. They leave in ${c.hours} hours.`, { regionId: capital.regionId, mercenaries: true, leaves: leaves.toISOString() });
   await tx.insert(events).values({ matchId: m.id, at: now, kind: "mercenaries.hired", payload: { playerId: p.id, company: o.company, qty: o.qty } });
   return { unitId: o.unitId, qty: o.qty, iron: o.iron, company: o.company };
 }
@@ -213,7 +213,7 @@ async function richFind(tx: Tx, m: MatchRow, now: Date, day: number, rng: () => 
   const until = new Date(now.getTime() + hoursMs(m, c.hours));
   await settleAndLockRegion(tx, m.id, r.regionId, now, m.speed);
   await tx.update(matchRegions).set({ boom: { resource, until: until.toISOString() } }).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, r.regionId)));
-  await notify(tx, m.id, r.ownerPlayerId!, "system", `A rich vein of ${resource} in ${region.name}: output doubles for ${c.hours} hours. Your neighbours have heard.`, { regionId: r.regionId, resource, until: until.toISOString(), boom: true });
+  await notify(tx, m.id, r.ownerPlayerId!, "system", `A rich vein of ${resource} in ${region.name}: output doubles for ${c.hours} hours. Your neighbors have heard.`, { regionId: r.regionId, resource, until: until.toISOString(), boom: true });
   // The neighbours hear of it: a tempting target.
   const neighbours = await tx
     .select({ owner: matchRegions.ownerPlayerId })

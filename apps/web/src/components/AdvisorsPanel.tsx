@@ -43,7 +43,7 @@ const ADVISORS: Array<{ kind: AdvisorKind; name: string; title: string; blurb: s
       "Raises every building in every region to the minimum levels you set, always the lowest levels first across all your regions.",
       "Lets the convoys bring what a region cannot pay, from the capital and the nearest stocked regions, when you allow it.",
       "Sets each region's workers between food, wood and stone from what the region and the empire need: full stores get no more, waiting builds get what they owe, and nobody goes hungry.",
-      "Moves people the way you choose: not at all, overflow from crowded regions to neighbours, or balanced across the empire.",
+      "Moves people the way you choose: not at all, overflow from crowded regions to neighbors, or balanced across the empire.",
       "Leaves you a report after every pass: what was queued, what was skipped and why, and suggestions that open the region.",
       "Never spends on research, armies or the market; those stay yours.",
     ],
@@ -59,7 +59,7 @@ const ADVISORS: Array<{ kind: AdvisorKind; name: string; title: string; blurb: s
       "Draws the front every pass: which of your regions border rivals or neutral tribes, what faces them, and how exposed each one is.",
       "Garrisons and walls the exposed: trains the best soldier of your age toward the garrison you set, moves surplus soldiers in from the interior, and queues a Palisade, Walls and a Watchtower where they are needed.",
       "Takes the regions you mark on the map, up to three campaigns at once: scouts first, then a muster at your nearest region with a land route, then the attack. A beaten force musters again larger; two defeats and he gives up on that one.",
-      "Aggressive: picks weak neighbours himself when your list has room, and raids rich ones with soldiers to spare. Passive: defence only.",
+      "Aggressive: picks weak neighbors himself when your list has room, and raids rich ones with soldiers to spare. Passive: defense only.",
       "Never attacks allies, pact partners or tribes under beginner protection, and never touches research or the market.",
     ],
   },
@@ -285,9 +285,9 @@ function StatusBadge({ a }: { a: AdvisorView }) {
 }
 
 const STANCES: Array<[AdvisorSettings["stance"], string, string]> = [
-  ["passive", "Passive", "Defence only: garrisons, reinforcements and walls on exposed border regions. No attacks, even on marked targets."],
-  ["measured", "Measured", "Defence, plus campaigns against the regions you mark, in order."],
-  ["aggressive", "Aggressive", "Measured, and when your list has room he picks weak neighbours himself; with raids on, he raids rich weak neighbours with soldiers to spare."],
+  ["passive", "Passive", "Defense only: garrisons, reinforcements and walls on exposed border regions. No attacks, even on marked targets."],
+  ["measured", "Measured", "Defense, plus campaigns against the regions you mark, in order."],
+  ["aggressive", "Aggressive", "Measured, and when your list has room he picks weak neighbors himself; with raids on, he raids rich weak neighbors with soldiers to spare."],
 ];
 
 function MilitarySettings({ matchId, state, advisor, onSelect }: { matchId: string; state: MatchStateView; advisor: AdvisorView; onSelect: (regionId: string) => void }) {
@@ -342,7 +342,7 @@ function MilitarySettings({ matchId, state, advisor, onSelect }: { matchId: stri
           </label>
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={draft.raids} onChange={(e) => setDraft((d) => ({ ...d, raids: e.target.checked }))} className="mt-0.5 accent-sky-400" />
-            <span>Raids (aggressive only): one a pass, from a border region with soldiers to spare, against the weakest rich neighbour.</span>
+            <span>Raids (aggressive only): one a pass, from a border region with soldiers to spare, against the weakest rich neighbor.</span>
           </label>
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={draft.disbandIdle} onChange={(e) => setDraft((d) => ({ ...d, disbandIdle: e.target.checked }))} className="mt-0.5 accent-sky-400" />
@@ -636,7 +636,7 @@ function ChancellorSettings({ matchId, state, advisor }: { matchId: string; stat
           </div>
         </div>
       )}
-      {clean.isSuccess && !slate && <p className="text-xs text-emerald-300">Withdrew {clean.data.listings} listing{clean.data.listings === 1 ? "" : "s"} and cancelled {clean.data.research} research{clean.data.passed ? "; the Chancellor has made a fresh pass" : ""}.</p>}
+      {clean.isSuccess && !slate && <p className="text-xs text-emerald-300">Withdrew {clean.data.listings} listing{clean.data.listings === 1 ? "" : "s"} and canceled {clean.data.research} research{clean.data.passed ? "; the Chancellor has made a fresh pass" : ""}.</p>}
       <ChancellorHistory matchId={matchId} lastPassAt={advisor.lastPassAt} />
     </Card>
   );
@@ -757,7 +757,7 @@ function SettingsForm({ matchId, state, advisor }: { matchId: string; state: Mat
         >
           Apply to all
         </Button>
-        <span className="text-slate-500">Each building is capped at its own maximum; 0 clears every minimum. Adjust single buildings below afterwards.</span>
+        <span className="text-slate-500">Each building is capped at its own maximum; 0 clears every minimum. Adjust single buildings below afterward.</span>
       </div>
       <div className="grid gap-1 sm:grid-cols-2">
         {buildings.map((b) => {
@@ -798,7 +798,7 @@ function SettingsForm({ matchId, state, advisor }: { matchId: string; state: Mat
       </label>
       <label className="flex items-start gap-2 text-xs text-slate-300">
         <input type="checkbox" checked={draft.guardLoyalty} onChange={(e) => setDraft((d) => ({ ...d, guardLoyalty: e.target.checked }))} className="mt-0.5 accent-sky-400" />
-        <span>Guard loyalty: a region at risk of rebelling (heading under {Math.round(balance.advisors.economic.atRiskTarget * 100)}%, or under {Math.round(balance.advisors.economic.atRiskLoyalty * 100)}% and still falling) gets its Temple, then Cathedrals, at the front of its queue, cancelling the last build not yet started if the queue is full; its materials take the next free convoy; and if it was conquered and is short of occupiers, idle settlers are sent from the nearest regions to join them. Ordinary workers are never moved into such a region: more people there only raise the occupiers it needs.</span>
+        <span>Guard loyalty: a region at risk of rebelling (heading under {Math.round(balance.advisors.economic.atRiskTarget * 100)}%, or under {Math.round(balance.advisors.economic.atRiskLoyalty * 100)}% and still falling) gets its Temple, then Cathedrals, at the front of its queue, canceling the last build not yet started if the queue is full; its materials take the next free convoy; and if it was conquered and is short of occupiers, idle settlers are sent from the nearest regions to join them. Ordinary workers are never moved into such a region: more people there only raise the occupiers it needs.</span>
       </label>
       {draft.guardLoyalty && (
         <label className="ml-5 flex items-start gap-2 text-xs text-slate-300">
@@ -815,7 +815,7 @@ function SettingsForm({ matchId, state, advisor }: { matchId: string; state: Mat
         {(
           [
             ["off", "Leave people where they are."],
-            ["overflow", "Overflow: a region over its capacity sends part of the surplus each hour to neighbouring regions of yours with room."],
+            ["overflow", "Overflow: a region over its capacity sends part of the surplus each hour to neighboring regions of yours with room."],
             ["balanced", "Balanced: every region toward the same share of its capacity; columns of people leave the fullest regions for the emptiest, a few percent per pass."],
           ] as const
         ).map(([v, label]) => (

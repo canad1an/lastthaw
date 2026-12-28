@@ -164,7 +164,7 @@ export function HomePage() {
           <Pillar
             icon={<IconSword />}
             title="Raid, conquer, hold"
-            body="Armies march in real time across real distances. Defenders see you coming with a countdown. Walls, forts and hills favour the defence. Lose your capital and your realm breaks apart."
+            body="Armies march in real time across real distances. Defenders see you coming with a countdown. Walls, forts and hills favor the defense. Lose your capital and your realm breaks apart."
           />
           <Pillar
             icon={<IconClock />}

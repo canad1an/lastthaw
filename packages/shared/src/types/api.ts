@@ -248,6 +248,9 @@ export const sendArmyBody = z.object({
   settlersStay: z.boolean().default(false),
 });
 
+/** Send a group already on the road to another of my regions. */
+export const redirectArmyBody = z.object({ toRegionId: z.string() });
+
 /** In a conquered region: settlers there become occupiers, or occupiers become settlers. */
 export const convertSettlersBody = z.object({ to: z.enum(["occupiers", "settlers"]), count: z.number().int().min(1) });
 
@@ -266,6 +269,8 @@ export const armyView = z.object({
   returnsAt: z.string().nullable(),
   /** Set when the army was turned around on the way: it heads home from where it was then. */
   recalledAt: z.string().nullable().default(null),
+  /** Siege engines hauled by hand, with no horses to draw them: the whole group goes at half pace. */
+  byHand: z.boolean().default(false),
   /** Region ids from origin to target. */
   path: z.array(z.string()).default([]),
   /** Why it turned back, when returning early. */
@@ -366,6 +371,8 @@ export const createRouteBody = z.object({
   everyHours: z.number().min(0.5).max(48),
   /** Stock-up: deliver these totals (fixed mode), then the route removes itself. May target a region my settlers are on their way to. */
   target: z.record(z.string(), z.number().min(0)).optional(),
+  /** Carry only what fits at the destination (one of my regions), and end the route once it is full of everything it carries. */
+  stopWhenFull: z.boolean().default(false),
 });
 export const tradeRouteView = z.object({
   id: z.string(),
@@ -385,6 +392,7 @@ export const tradeRouteView = z.object({
   /** Stock-up routes deliver `target` in total, then remove themselves. */
   target: z.record(z.string(), z.number()).nullable().default(null),
   delivered: z.record(z.string(), z.number()).default({}),
+  stopWhenFull: z.boolean().default(false),
   /** Materials routes: goods set aside at the origin, waiting for the haulers. */
   held: z.record(z.string(), z.number()).default({}),
 });

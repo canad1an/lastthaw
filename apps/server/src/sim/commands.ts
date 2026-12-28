@@ -5,7 +5,7 @@
  * pays costs up front and returns what it created. Errors carry statusCode.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { availableUnits, isTroopCarrier, armySpeed, balance, buildingBlockedBy, carryCapacity, buildingById, buildingCost, buildingSeconds, canAfford, effectsOf, findRoute, missingFor, realSeconds, regionById, techById, techCost, techSeconds, trainSeconds, travelSeconds, unitById, unitCost, type Cost, type MissionKind, caravanCarry, techEffectsOf, distanceKm, haulerCarry, HAULER_IDS, splitNaval, seaLegsOf, laneKey, laneName, resolveCombat, isAirGroup, airRangeKm, airRoute, nextHopTo, seaPath, isHaulerConvoy, paceFor, isAirlift, seatsOf, ridersOf, onTrack, friendlyWalk, reachableLevel, levelName } from "@lastthaw/shared";
+import { availableUnits, costOf, expeditionLimit, expeditionSoldiers, handHaulFactor, horsesToDraw, isTroopCarrier, armySpeed, balance, buildingBlockedBy, carryCapacity, buildingById, buildingCost, buildingSeconds, canAfford, effectsOf, findRoute, missingFor, realSeconds, regionById, techById, techCost, techSeconds, trainSeconds, travelSeconds, unitById, unitCost, type Cost, type MissionKind, caravanCarry, techEffectsOf, distanceKm, haulerCarry, HAULER_IDS, splitNaval, seaLegsOf, laneKey, laneName, resolveCombat, isAirGroup, airRangeKm, airRoute, nextHopTo, seaPath, isHaulerConvoy, paceFor, isAirlift, seatsOf, ridersOf, onTrack, friendlyWalk, reachableLevel, levelName, pluralName, unitName } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { armies, battles, jobs, matchRegions, matches, messages, players, tradeRoutes, regionSightings, playerTechs } from "../db/schema.js";
 import { matchDayAt, matchNow } from "./clock.js";
@@ -231,14 +231,14 @@ export async function queueTrain(ctx: CommandContext, regionId: string, unitId: 
   // A mount is paid for from the stores (every mounted unit costs a horse), so horses bred elsewhere or hauled in serve as
   // well as wild herds: the cost check below is the rule. Only a unit that needs the resource without paying for it must
   // stand where the resource is found.
-  if (def.needsResource && !(def.cost[def.needsResource] ?? 0) && !region?.resources.includes(def.needsResource)) throw httpError(400, `${def.name} can only be trained where there are ${def.needsResource}`);
-  if (def.naval && !region?.coastal) throw httpError(400, `${def.name}s are built on a coast`);
-  if (def.minBatch && qty < def.minBatch) throw httpError(400, `${def.name}s are trained in groups of at least ${def.minBatch}`);
+  if (def.needsResource && !(costOf(def)[def.needsResource] ?? 0) && !region?.resources.includes(def.needsResource)) throw httpError(400, `${def.name} can only be trained where there are ${def.needsResource}`);
+  if (def.naval && !region?.coastal) throw httpError(400, `${pluralName(def.name)} are built on a coast`);
+  if (def.minBatch && qty < def.minBatch) throw httpError(400, `${pluralName(def.name)} are trained in groups of at least ${def.minBatch}`);
   // The fleet ladder (caravan, wagon, freight wagon, train, truck) replaces its old rungs, since every one is rebuilt by the
   // next tech. Ships and aircraft are their own crafts, never outranked by a wagon.
   if (def.hauler && !def.naval && !def.air) {
     const better = availableUnits(p.age, techs).find((u) => u.hauler && !u.naval && !u.air && u.carry > def.carry);
-    if (better) throw httpError(400, `${def.name}s are no longer built; train ${better.name}s instead`);
+    if (better) throw httpError(400, `${pluralName(def.name)} are no longer built; train ${pluralName(better.name)} instead`);
   }
 
   return db.transaction(async (tx) => {
@@ -262,7 +262,7 @@ export async function queueTrain(ctx: CommandContext, regionId: string, unitId: 
     if (row.frozenAt) throw httpError(409, "this region is frozen");
     const pending = await pendingRegionJobs(tx, m.id, regionId);
     if (pending.length >= balance.queue.slotsPerRegion) throw httpError(409, "the build queue is full");
-    if (def.needsBuilding && (row.buildings[def.needsBuilding] ?? 0) < 1) throw httpError(400, `${def.name}s need a ${buildingById.get(def.needsBuilding)?.name ?? def.needsBuilding} here`);
+    if (def.needsBuilding && (row.buildings[def.needsBuilding] ?? 0) < 1) throw httpError(400, `${pluralName(def.name)} need a ${buildingById.get(def.needsBuilding)?.name ?? def.needsBuilding} here`);
     const queuedPeople = pending.filter((j) => j.kind === "train").reduce((a, j) => a + (j.qty ?? 0), 0);
     if (row.popWorkers - queuedPeople < qty) throw httpError(409, "not enough free workers to train that many");
     const cost: Cost = unitCost(def, qty, matchDayAt(m, now));
@@ -425,7 +425,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
   if (body.mission === "airstrike" && !Object.keys(units).some((id) => (unitById.get(id)?.attack ?? 0) >= 10)) throw httpError(400, "an airstrike needs bombers");
   if (air && body.people > 0) throw httpError(400, "aircraft carry goods, not people");
   const civilians = Object.keys(units).filter((id) => unitById.get(id)?.civilian && !(body.mission === "conquer" && id === "settler") && !((body.mission === "conquer" || body.mission === "raid") && isTroopCarrier(id)));
-  if ((HOSTILE.has(body.mission) || body.mission === "scout") && civilians.length) throw httpError(400, `${civilians.map((id) => `${unitById.get(id)?.name ?? id}s`).join(" and ")} cannot go on ${body.mission === "raid" ? "a raid" : body.mission === "conquer" ? "a conquest" : body.mission === "scout" ? "a scouting trip" : "an airstrike"}: only Trains and Trucks carry an attack, and settlers only go along to occupy a conquest`);
+  if ((HOSTILE.has(body.mission) || body.mission === "scout") && civilians.length) throw httpError(400, `${civilians.map((id) => unitName(id, 2)).join(" and ")} cannot go on ${body.mission === "raid" ? "a raid" : body.mission === "conquer" ? "a conquest" : body.mission === "scout" ? "a scouting trip" : "an airstrike"}: only Trains and Trucks carry an attack, and settlers only go along to occupy a conquest`);
   // The carriers and settlers stay out of the fight, so somebody has to be there to fight it.
   if ((body.mission === "conquer" || body.mission === "raid") && Object.keys(units).every((id) => id === "settler" || isTroopCarrier(id))) throw httpError(400, "Trains and Trucks do not fight: send soldiers with them");
   // Scouts may ride aboard ships to cross a sea lane: the ships wait off the coast and bring them home. Nothing else goes along.
@@ -437,7 +437,13 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
   if (body.mission === "expedition") {
     const x = balance.events.expedition;
     const soldiers = Object.entries(units).reduce((a, [id, n]) => a + (unitById.get(id)?.civilian || unitById.get(id)?.naval ? 0 : n), 0);
-    if (soldiers < x.minSoldiers) throw httpError(400, `an expedition needs at least ${x.minSoldiers} soldiers`);
+    const atLeast = expeditionSoldiers(p.age);
+    if (soldiers < atLeast) throw httpError(400, `an expedition needs at least ${atLeast} soldiers${atLeast > x.minSoldiers ? " in this age" : ""}`);
+    const limit = expeditionLimit();
+    if (limit < Infinity) {
+      const [away] = await db.select({ n: sql<number>`count(*)::int` }).from(armies).where(and(eq(armies.matchId, m.id), eq(armies.playerId, p.id), eq(armies.mission, "expedition"), inArray(armies.status, ["outbound", "returning"])));
+      if ((away?.n ?? 0) >= limit) throw httpError(409, `you already have ${limit} expeditions away; wait for one to come home`);
+    }
     if (Object.keys(units).some((id) => unitById.get(id)?.civilian || unitById.get(id)?.naval)) throw httpError(400, "soldiers only on an expedition");
     if (body.people > 0 || Object.keys(body.cargo).length) throw httpError(400, "an expedition travels light: no people, no cargo");
     // Into the unknown: at least `minHops` away and never sighted.
@@ -542,6 +548,12 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
       if (!body.prepaid && (stock[k] ?? 0) < v) throw httpError(409, `not enough ${k} here`);
     }
 
+    // Siege engines are drawn by horses out of these stores, worn out by the campaign; with too few, the column hauls them by hand.
+    const drawing = p.hidden ? 0 : horsesToDraw(units, !!voyage);
+    const byHand = drawing > 0 && (stock.horses ?? 0) - (body.prepaid ? 0 : (body.cargo.horses ?? 0)) < drawing;
+    const spend: Record<string, number> = body.prepaid ? {} : { ...body.cargo };
+    if (drawing > 0 && !byHand) spend.horses = (spend.horses ?? 0) + drawing;
+
     // Enemy patrols on the lanes this trip crosses: the ships we verifiably own fight them first, or the crossing is turned back.
     // This runs under the origin lock, after the stock check, so nobody can fight with ships they do not have.
     let shipsAfter: Record<string, number> = { ...ships };
@@ -592,7 +604,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
     const sunkNow = unitCount - sailing;
     // Roads are already in the route cost: legs between road regions are shorter.
     const walking = unitById.get("settler")?.speed ?? 4;
-    const seconds = body.mission === "patrol" ? (balance.naval.patrolHours * 3600) / m.speed : await legSeconds(tx, m, { techs, roads, rails, harbors, stations }, route, sailing ? units : {}, now, walking);
+    const seconds = body.mission === "patrol" ? (balance.naval.patrolHours * 3600) / m.speed : await legSeconds(tx, m, { techs, roads, rails, harbors, stations }, route, sailing ? units : {}, now, walking) * handHaulFactor(units, byHand);
     const newUnits = { ...origin.units };
     for (const [id, n] of Object.entries(units)) newUnits[id] = (newUnits[id] ?? 0) - n;
     // Ships sunk on the lane leave the region too.
@@ -601,7 +613,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
       .update(matchRegions)
       .set({ units: newUnits, settlersHeld: Math.min(origin.settlersHeld, newUnits.settler ?? 0), popSoldiers: Math.max(0, origin.popSoldiers - sailing - sunkNow), popWorkers: origin.popWorkers - body.people })
       .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, regionId)));
-    if (Object.keys(body.cargo).length && !body.prepaid) await applyCost(tx, { ...origin, popSoldiers: origin.popSoldiers - sailing - sunkNow }, body.cargo);
+    if (Object.keys(spend).length) await applyCost(tx, { ...origin, popSoldiers: origin.popSoldiers - sailing - sunkNow }, spend);
 
     const arrivesAt = new Date(now.getTime() + seconds * 1000);
     const [a] = await tx
@@ -616,6 +628,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
         cargo: { ...body.cargo, people: body.people },
         lane: body.mission === "patrol" ? laneKey(regionId, body.targetRegionId) : null,
         path: route.path,
+        byHand,
         stops: body.stops ?? [],
         settlersStay: !!body.settlersStay && (body.mission === "move" || body.mission === "reinforce") && (units.settler ?? 0) > 0,
         status: "outbound",

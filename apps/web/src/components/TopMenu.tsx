@@ -229,7 +229,7 @@ export function TopMenu({
             onSelectRegion(toast.regionId!);
             clearToast();
           }}
-          title="Centre the map on this region and open it"
+          title="Center the map on this region and open it"
         >
           Open region →
         </button>

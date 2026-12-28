@@ -76,6 +76,7 @@ export async function tradeRouteRoutes(app: FastifyInstance, opts: { db: Db; pub
         caravans: body.caravans,
         everyHours: target ? 1 : body.everyHours,
         target,
+        stopWhenFull: !target && body.stopWhenFull,
         delivered: {},
         nextAt: matchNow(m),
       })
@@ -123,6 +124,7 @@ export async function tradeRouteRoutes(app: FastifyInstance, opts: { db: Db; pub
         share: Math.min(balance.tribute.maxShare, body.share),
         caravans: body.caravans,
         everyHours: body.everyHours,
+        stopWhenFull: body.stopWhenFull,
         nextAt: new Date(Math.min(r.nextAt.getTime(), matchNow(m).getTime() + (body.everyHours * 3600 * 1000) / m.speed)),
       })
       .where(eq(tradeRoutes.id, routeId));

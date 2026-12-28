@@ -24,6 +24,9 @@ function costText(cost: Cost): string {
   return parts.length ? parts.join(", ") : "free";
 }
 
+/** What games on the newest rules add to a price; older games keep the listed one. */
+const newer = (extra?: Cost) => (extra ? `; plus ${costText(extra)} in games made since December 27, 2026` : "");
+
 const pct = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
 const name = (id: string) => techById.get(id)?.name ?? buildingById.get(id)?.name ?? id;
 
@@ -38,13 +41,13 @@ function buildingEffects(b: BuildingDef): string[] {
   if (e.yield) for (const [k, v] of Object.entries(e.yield)) if (v) out.push(`${pct(v)} ${k} per level`);
   if (e.extract) for (const [k, v] of Object.entries(e.extract)) if (v) out.push(`${v} ${k} an hour per level`);
   if (e.scrap) for (const [k, v] of Object.entries(e.scrap)) if (v) out.push(`${v} ${k} an hour per level where the region has none`);
-  if (e.defense) out.push(`${pct(e.defense)} defence`);
+  if (e.defense) out.push(`${pct(e.defense)} defense`);
   if (e.loyalty) out.push(`+${Math.round(e.loyalty * 100)} loyalty per level`);
   if (e.researchSpeed) out.push(`${pct(e.researchSpeed)} research speed per level`);
   if (e.trainSpeed) out.push(`${pct(e.trainSpeed)} training speed per level`);
   if (e.protect) out.push(`hides ${e.protect} of each resource from raids per level`);
   if (e.harbor) out.push("opens the sea lanes");
-  if (b.perNeighbor) out.push("cost is per neighbouring region");
+  if (b.perNeighbor) out.push("cost is per neighboring region");
   if (b.capitalOnly) out.push("capital only");
   if (b.wonder) out.push("finishing it wins the match");
   if (b.needsCoast) out.push("needs a coast");
@@ -62,7 +65,7 @@ function techEffects(t: TechDef): string[] {
   if (e.growth) out.push(`${pct(e.growth)} growth`);
   if (e.extract) out.push(`${pct(e.extract)} ore and horses`);
   if (e.attack) out.push(`${pct(e.attack)} attack`);
-  if (e.defense) out.push(`${pct(e.defense)} defence`);
+  if (e.defense) out.push(`${pct(e.defense)} defense`);
   if (e.trainSpeed) out.push(`${pct(e.trainSpeed)} training speed`);
   if (e.researchSpeed) out.push(`${pct(e.researchSpeed)} research speed`);
   if (e.travel) out.push(`${pct(-e.travel)} travel time`);
@@ -134,7 +137,7 @@ export function TechTree() {
             rows={[
               ["gives", techEffects(t).join("; ") || "opens the way"],
               ["needs", (t.requires ?? []).map(name).join(", ") + (t.earliestDay ? ` (from day ${t.earliestDay + 1})` : "") || "nothing"],
-              ["cost", costText(t.cost)],
+              ["cost", costText(t.cost) + newer(t.rules3)],
               ["time", formatCountdown(techSeconds(t))],
             ]}
           />
@@ -160,7 +163,7 @@ export function BuildingList() {
             badge={BUILDING_CATEGORIES.find((c) => c.id === b.category)?.name ?? b.category}
             rows={[
               ["needs", [b.requires && name(b.requires), b.requiresBuilding && name(b.requiresBuilding)].filter(Boolean).join(", ") || "nothing"],
-              ["cost", `${costText(b.cost)} (level 1)`],
+              ["cost", `${costText(b.cost)} (level 1)${newer(b.rules3)}`],
               ["time", `${formatCountdown(buildingSeconds(b, 1))} (level 1)`],
               ["levels", String(b.maxLevel)],
               ["does", buildingEffects(b).join("; ")],
@@ -190,10 +193,11 @@ export function UnitList() {
             badge={kind(u)}
             rows={[
               ["needs", [u.requires && name(u.requires), u.needsBuilding && name(u.needsBuilding), u.needsResource && (u.cost[u.needsResource] ? `${u.needsResource} in store (bred where herds roam, or hauled in)` : `${u.needsResource} in the region`)].filter(Boolean).join(", ") || "nothing"],
-              ["fight", `attack ${u.attack}, defence ${u.defense}${u.breach ? `, siege ${u.breach}` : ""}`],
+              ["fight", `attack ${u.attack}, defense ${u.defense}${u.breach ? `, siege ${u.breach}` : ""}`],
               ["move", u.speed > 0 ? `${u.speed} km/h, carries ${u.carry}${u.seats ? `, seats ${u.seats} soldiers or settlers` : ""}` : "stays home"],
               ...(u.naval ? [["sails", "any lane, lane to lane along the coasts; crosses open sea"] as [string, string]] : []),
-              ["cost", `${costText(u.cost)} each`],
+              ["cost", `${costText(u.cost)} each${newer(u.rules3)}`],
+              ...(u.drawn ? [["horses", "one each to march in games made since December 27, 2026, or half speed without"] as [string, string]] : []),
               ["time", u.baseSeconds > 0 ? `${formatCountdown(trainSeconds(u, 1))} for one` : "not trained"],
             ]}
           />

@@ -1,9 +1,9 @@
 import { and, eq, inArray, isNull, lte, sql, asc, desc } from "drizzle-orm";
 import { enterMap, scopeOf } from "../map/scope.js";
 import type pino from "pino";
-import { balance, bestHauler, carryCapacity, distanceKm, findRoute, haulerCarry, haulerCount, HAULER_IDS, nextHopTo, onTrack, paceFor, friendlyWalk, regionById, reliefMoveCap, seaPath, supplyConvoyCap, unitById } from "@lastthaw/shared";
+import { balance, bestHauler, carryCapacity, distanceKm, findRoute, haulerCarry, haulerCount, HAULER_IDS, nextHopTo, onTrack, paceFor, friendlyWalk, regionById, reliefMoveCap, seaPath, supplyConvoyCap, unitById, unitName } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
-import { armies, matchRegions, matches, playerTechs, players, tradeRoutes } from "../db/schema.js";
+import { armies, matchRegions, matches, messages, playerTechs, players, tradeRoutes } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
 import { matchNow } from "./clock.js";
 import { projectRegion, stockOf, waySetsFor, type MatchRegionRow } from "./regions.js";
@@ -40,7 +40,7 @@ export async function runTradeRoutes(db: Db, publisher: Publisher, log: pino.Log
       if (result.startsWith("sent")) {
         sent += 1;
         await publisher.toPlayer(m.id, p.id, "army.sent", { routeId: route.id });
-      }
+      } else if (result === ROUTE_ENDED) await publisher.toPlayer(m.id, p.id, "region.updated", { regionId: route.fromRegionId });
       // A skipped trip (no caravans home, empty stock) retries soon rather than waiting a whole interval.
       const waitHours = result.startsWith("sent") ? route.everyHours : Math.min(route.everyHours, 0.25);
       await db
@@ -95,7 +95,7 @@ export async function dispatchRoute(db: Db, m: MatchRow, p: PlayerRow, route: Tr
           return "destination is no longer yours; the materials went back on the shelf";
         }
         await db.delete(tradeRoutes).where(eq(tradeRoutes.id, route.id));
-        return "colony was not founded; stock-up cancelled";
+        return "colony was not founded; stock-up canceled";
       }
       return "waiting for the settlers to found the colony";
     }
@@ -113,7 +113,7 @@ export async function dispatchRoute(db: Db, m: MatchRow, p: PlayerRow, route: Tr
   // Where this leg goes: the destination by land, or the harbour where ships take over.
   const landable = await landableFor(db, m.id, p.id);
   const next = nextHopTo(route.fromRegionId, route.toRegionId, landable, await sailsFor(db, m.id, p.id));
-  if (!next) return "no way there: more than one sea crossing, or the ships would have to land at a harbour that is not yours or an ally's; route to a harbour nearer the far shore instead";
+  if (!next) return "no way there: more than one sea crossing, or the ships would have to land at a harbor that is not yours or an ally's; route to a harbor nearer the far shore instead";
   const hop = next.hop;
   const sea = next.bySea;
   const kind = sea ? shipFor(origin.units, route.fromRegionId, hop) : bestHauler(origin.units, false);
@@ -147,6 +147,10 @@ export async function dispatchRoute(db: Db, m: MatchRow, p: PlayerRow, route: Tr
       if (amt >= 1) cargo[res] = Math.floor(amt);
     }
   }
+  if (route.stopWhenFull && !owed) {
+    const ended = await fitOrEnd(db, m, p, route, cargo, now);
+    if (ended) return ended;
+  }
   let total = Object.values(cargo).reduce((a, b) => a + b, 0);
   if (total < 1) return route.forJobId ? "nothing set aside to send" : "nothing to send (stock empty)";
   if (total > capacity) {
@@ -156,7 +160,6 @@ export async function dispatchRoute(db: Db, m: MatchRow, p: PlayerRow, route: Tr
   }
   const caravans = Math.max(1, Math.min(n, Math.ceil(total / perCaravan)));
   if (carryCapacity({ [kind]: caravans }, ctx.techs, offTrack) < total) return "haulers cannot carry that much";
-  const kindName = (unitById.get(kind)?.name ?? kind).toLowerCase();
 
   // A leg that ends at a harbour hands the goods over there for the next leg; a leg to the destination delivers.
   const relayStops = next.relay ? [{ regionId: route.fromRegionId, routeId: route.id, take: cargo, done: true }, { regionId: hop, routeId: null, take: {} }] : undefined;
@@ -175,12 +178,53 @@ export async function dispatchRoute(db: Db, m: MatchRow, p: PlayerRow, route: Tr
     const done = Object.entries(route.target!).every(([k, v]) => (delivered[k] ?? 0) >= v - 0.5);
     if (done) {
       await db.delete(tradeRoutes).where(eq(tradeRoutes.id, route.id));
-      return `sent ${caravans} ${kindName}${caravans === 1 ? "" : "s"} with ${desc}; stock-up complete`;
+      return `sent ${caravans} ${unitName(kind, caravans).toLowerCase()} with ${desc}; stock-up complete`;
     }
     await db.update(tradeRoutes).set({ delivered }).where(eq(tradeRoutes.id, route.id));
   }
-  return `sent ${caravans} ${kindName}${caravans === 1 ? "" : "s"} with ${desc}`;
+  return `sent ${caravans} ${unitName(kind, caravans).toLowerCase()} with ${desc}`;
 }
+
+/** Goods on the road to each of a player's regions that will go into its stores: convoys for builds are already spent. */
+async function goodsUnderway(db: Db, m: MatchRow, playerId?: string): Promise<Array<{ playerId: string; to: string; cargo: Record<string, number> }>> {
+  const rows = await db
+    .select({ playerId: armies.playerId, to: armies.targetRegionId, cargo: armies.cargo, stops: armies.stops })
+    .from(armies)
+    .where(and(eq(armies.matchId, m.id), eq(armies.mission, "transport"), eq(armies.status, "outbound"), ...(playerId ? [eq(armies.playerId, playerId)] : [])));
+  return rows.filter((r) => r.stops.length === 0);
+}
+
+/**
+ * A route that ends when its destination is full: cuts `cargo` to what fits there, counting what is already on the road,
+ * and once the stores hold all they can of everything the route carries, removes the route and tells the player. Only
+ * for the player's own regions: an ally's stores are not theirs to read. Returns the result when there is nothing to send.
+ */
+async function fitOrEnd(db: Db, m: MatchRow, p: PlayerRow, route: TradeRouteRow, cargo: Record<string, number>, now: Date): Promise<string | null> {
+  const [dest] = await db.select().from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, route.toRegionId))).limit(1);
+  if (!dest || dest.ownerPlayerId !== p.id) return null;
+  const kinds = route.mode === "share" ? ["food", "wood", "stone"] : GOODS.filter((k) => (route.load[k] ?? 0) > 0);
+  const { economy } = projectRegion(dest, now, m.speed);
+  const stock = stockOf({ ...dest, food: economy.food, wood: economy.wood, stone: economy.stone, special: economy.special });
+  const capOf = (k: string) => (economy.storage as Record<string, number>)[k] ?? balance.economy.specialStorage;
+  if (kinds.length && kinds.every((k) => (stock[k] ?? 0) >= capOf(k) * balance.trade.fullAt)) {
+    const to = regionNameOf(route.toRegionId);
+    await db.transaction(async (tx) => {
+      const gone = await tx.delete(tradeRoutes).where(eq(tradeRoutes.id, route.id)).returning({ id: tradeRoutes.id });
+      if (gone.length) await tx.insert(messages).values({ matchId: m.id, playerId: p.id, kind: "trade", subject: `${to} is full: the route from ${regionNameOf(route.fromRegionId)} has done its job and ended`, payload: { regionId: route.toRegionId } });
+    });
+    return ROUTE_ENDED;
+  }
+  const coming: Record<string, number> = {};
+  for (const a of await goodsUnderway(db, m, p.id)) if (a.to === route.toRegionId) for (const [k, v] of Object.entries(a.cargo)) coming[k] = (coming[k] ?? 0) + v;
+  const wanted = Object.values(cargo).some((v) => v >= 1);
+  for (const k of Object.keys(cargo)) {
+    const n = Math.min(cargo[k]!, Math.floor(capOf(k) - (stock[k] ?? 0) - (coming[k] ?? 0)));
+    if (n >= 1) cargo[k] = n;
+    else delete cargo[k];
+  }
+  return wanted && Object.keys(cargo).length === 0 ? "nothing sent: what is there and on the road already fills it" : null;
+}
+const ROUTE_ENDED = "destination is full; the route has ended";
 
 /**
  * A materials route's turn: one convoy leaves its origin with what is set aside there and, while it has room, calls at
@@ -294,12 +338,11 @@ async function dispatchSupply(db: Db, m: MatchRow, p: PlayerRow, route: TradeRou
       .set({ held: h, lastRunAt: now, lastResult: id === route.id ? undefined : `goods loaded by the convoy from ${regionNameOf(route.fromRegionId)}`, nextAt: new Date(now.getTime() + (route.everyHours * 3600 * 1000) / m.speed) })
       .where(eq(tradeRoutes.id, id));
   }
-  const kindName = (unitById.get(kind)?.name ?? kind).toLowerCase();
   const desc = Object.entries(cargo)
     .map(([k, v]) => `${v} ${k}`)
     .join(", ");
   const calls = stops.filter((s) => !s.done && s.routeId).map((s) => regionNameOf(s.regionId));
-  return `sent ${n} ${kindName}${n === 1 ? "" : "s"} with ${desc}${calls.length ? `; collecting at ${calls.join(", ")} on the way` : ""}`;
+  return `sent ${n} ${unitName(kind, n).toLowerCase()} with ${desc}${calls.length ? `; collecting at ${calls.join(", ")} on the way` : ""}`;
 }
 
 /** True when the only way from one region to the other is by sea: no land route, and a chain of lanes between them. */
@@ -504,7 +547,9 @@ function regionNameOf(id: string): string {
 /**
  * Overflow: a region whose food, wood or stone has reached its storage cap sends `overflowShare` of that cap by caravan
  * to the owner's capital, or, for a player who chose "neediest", to the emptiest region of theirs it can reach by land
- * (only what fits there; the capital when every region is at least half full).
+ * (only what fits there; the capital when every region is at least half full). What is already on the road to a region
+ * counts as delivered, and a convoy the player turned around is not followed by another to the same place for
+ * `turnedBackHours`.
  * One overflow convoy per region at a time and at most one every `overflowEveryHours`;
  * idle caravans are fetched from elsewhere when the region has none.
  */
@@ -528,7 +573,14 @@ export async function runOverflow(db: Db, publisher: Publisher, log: pino.Logger
       .from(armies)
       .where(and(eq(armies.matchId, m.id), eq(armies.mission, "transport"), sql`(${armies.status} = 'outbound' or ${armies.departsAt} > ${recentCutoff.toISOString()}::timestamptz)`));
     const busy = new Set(outbound.map((a) => a.origin));
+    const underway = await goodsUnderway(db, m);
+    const turnedCutoff = new Date(now.getTime() - (balance.trade.turnedBackHours * 3600_000) / m.speed).toISOString();
+    const turned = await db
+      .select({ playerId: armies.playerId, origin: armies.originRegionId, target: armies.targetRegionId, recalledAt: armies.recalledAt, turnedFrom: armies.turnedFrom })
+      .from(armies)
+      .where(and(eq(armies.matchId, m.id), eq(armies.mission, "transport"), sql`(${armies.recalledAt} > ${turnedCutoff}::timestamptz or (${armies.turnedFrom} is not null and ${armies.redirectedAt} > ${turnedCutoff}::timestamptz))`));
     for (const p of ps) {
+      const refused = turned.filter((a) => a.playerId === p.id).map((a) => ({ origin: a.origin, place: a.turnedFrom ?? a.target }));
       const capital = p.capitalRegionId!;
       const capRow = rows.find((r) => r.regionId === capital);
       // The capital row is excluded above (isCapital), so look it up directly to make sure it is still theirs and thawed.
@@ -542,13 +594,18 @@ export async function runOverflow(db: Db, publisher: Publisher, log: pino.Logger
           const { economy } = projectRegion(r, now, m.speed);
           stores.set(r.regionId, { stock: { food: economy.food, wood: economy.wood, stone: economy.stone }, cap: { ...economy.storage } });
         }
+        for (const a of underway) {
+          const there = a.playerId === p.id ? stores.get(a.to) : undefined;
+          if (there) for (const [k, v] of Object.entries(a.cargo)) if (k in there.stock) there.stock[k] = (there.stock[k] ?? 0) + v;
+        }
+        for (const t of refused) stores.delete(t.place);
       }
       for (const row of rows) {
         if (row.ownerPlayerId !== p.id || busy.has(row.regionId)) continue;
         const { economy } = projectRegion(row, now, m.speed);
         let cargo: Record<string, number> = {};
         for (const res of ["food", "wood", "stone"] as const) {
-          if (economy[res] >= economy.storage[res] * 0.98) cargo[res] = Math.floor(economy.storage[res] * balance.trade.overflowShare);
+          if (economy[res] >= economy.storage[res] * balance.trade.fullAt) cargo[res] = Math.floor(economy.storage[res] * balance.trade.overflowShare);
         }
         if (Object.values(cargo).reduce((a, b) => a + b, 0) < 1) continue;
         let dest = capital;
@@ -556,6 +613,7 @@ export async function runOverflow(db: Db, publisher: Publisher, log: pino.Logger
           const pick = neediestFor(row.regionId, cargo, stores);
           if (pick) ({ dest, cargo } = pick);
         }
+        if (dest === capital && refused.some((t) => t.origin === row.regionId && t.place === capital)) continue;
         const total = Object.values(cargo).reduce((a, b) => a + b, 0);
         if (total < 1) continue;
         ctx ??= await contextFor(db, m, p);

@@ -74,7 +74,7 @@ export function MatchIntro({ open, onClose, matchName, speed, resourceMult = 1 }
                   <b className="text-slate-100">Spread out.</b> Train five Settlers and send them to empty land next door. Caravans, later Wagons, Freight wagons, Trains and Trucks, haul goods between your regions and feed your builds.
                 </li>
                 <li>
-                  <b className="text-slate-100">Move south before the ice.</b> Watch the forecast line on the map. Frozen regions lose everything. Evacuate early; crowded regions spill people into neighbours on their own.
+                  <b className="text-slate-100">Move south before the ice.</b> Watch the forecast line on the map. Frozen regions lose everything. Evacuate early; crowded regions spill people into neighbors on their own.
                 </li>
                 <li>
                   <b className="text-slate-100">Fight, or wall up.</b> Raid for loot or Conquer with soldiers and five Settlers. Walls are near-impregnable to men alone, so bring siege engines. Every battle plays out on its region, flashing red under a large crossed-swords icon: click it to watch the armies fight. Lose your capital and you are out, and whoever took it takes every region you held.

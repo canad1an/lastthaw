@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { reachableLevel, availableBuildings, availableTechs, buildingBlockedBy, availableUnits, balance, buildingById, buildingCost, dayCostMultiplier, effectsOf, freezeDayForLatitude, distanceKm, regionById, seededRng, techById, techCost, normalizeAssignment, computeRates, economyRules, type Cost, type RegionEconomy, type RegionTraits, techEffectsOf, haulerCount, unitById, TECHS, breachOf, wallBonusAgainst, SPECIAL_RESOURCES, unitCost, buildingSeconds } from "@lastthaw/shared";
+import { reachableLevel, availableBuildings, availableTechs, buildingBlockedBy, availableUnits, balance, buildingById, buildingCost, dayCostMultiplier, effectsOf, freezeDayForLatitude, distanceKm, regionById, seededRng, techById, techCost, normalizeAssignment, computeRates, economyRules, type Cost, type RegionEconomy, type RegionTraits, techEffectsOf, haulerCount, unitById, TECHS, breachOf, wallBonusAgainst, SPECIAL_RESOURCES, unitCost, buildingSeconds, expeditionSoldiers } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { armies, bounties, jobs, marketOrders, matchRegions, mercenaryOffers, playerTechs, players, refugeeOffers, pacts } from "../db/schema.js";
 import { hireMercenaries } from "./worldEvents.js";
@@ -207,6 +207,11 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
     walk(ageTech.id);
     for (const id of path) for (const [k, v] of Object.entries(techCost(techById.get(id)!, matchDay))) if ((SPECIAL_RESOURCES as readonly string[]).includes(k)) oreReserve[k] = (oreReserve[k] ?? 0) + (v ?? 0);
   }
+  // Rules 3: a hard tribe old enough for the Great Hearth puts by the copper, tin and horses it takes.
+  const hearth = economyRules() >= 3 && difficulty === "hard" ? buildingById.get(balance.win.wonderBuilding) : undefined;
+  if (hearth && p.age >= hearth.age && wonderCanFinish(((m.endsAt.getTime() - now.getTime()) / 86400_000) * m.speed)) {
+    for (const k of ["copper", "tin", "horses"] as const) oreReserve[k] = (oreReserve[k] ?? 0) + (buildingCost(hearth, 1)[k] ?? 0);
+  }
   const oreStock: Record<string, number> = {};
   for (const r of owned) if (!r.frozenAt) for (const [k, v] of Object.entries(r.special as Record<string, number>)) oreStock[k] = (oreStock[k] ?? 0) + v;
   // The next tech on the path to the next age (its prerequisites met) and, when the empire's pooled food, wood and stone
@@ -272,10 +277,11 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
     // Expeditions: hard tribes often, medium tribes now and then; a tribe that is behind sends more.
     if (rng() < (difficulty === "hard" ? (isBehind ? 0.15 : 0.06) : 0.03)) {
       const strongest = [...owned].sort((a, b) => b.popSoldiers - a.popSoldiers)[0];
-      // Whatever soldiers the age has (warriors early, legionaries later): three of the most numerous kind go.
+      // Whatever soldiers the age has (warriors early, legionaries later): the least an expedition takes, of the most numerous kind.
       const soldierKinds = strongest ? Object.entries(strongest.units).filter(([id, n]) => n > 0 && !unitById.get(id)?.civilian && !unitById.get(id)?.naval && !unitById.get(id)?.hauler).sort((a, b) => b[1] - a[1]) : [];
       const [scoutKind, scoutHave] = soldierKinds[0] ?? ["", 0];
-      if (strongest && scoutHave >= 9) {
+      const party = expeditionSoldiers(p.age);
+      if (strongest && scoutHave >= party * 3) {
         // Three to five hops out, somewhere unseen: the command refuses scouted land, so a few tries are cheap.
         let ring = new Set<string>([strongest.regionId]);
         const seen = new Set<string>(ring);
@@ -288,7 +294,7 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
         }
         for (let tries = 0; tries < 6 && far.length; tries++) {
           const target = far[Math.floor(rng() * far.length)]!;
-          if (await attempt(() => sendArmy(ctx, strongest.regionId, { mission: "expedition", targetRegionId: target, units: { [scoutKind]: 3 }, people: 0, cargo: {} }))) break;
+          if (await attempt(() => sendArmy(ctx, strongest.regionId, { mission: "expedition", targetRegionId: target, units: { [scoutKind]: party }, people: 0, cargo: {} }))) break;
         }
       }
     }
@@ -476,11 +482,11 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
   }
 
   // Ore for sale: a tribe sitting on more ore than it needs lists half of it for wood.
-  await sellOre(ctx, owned, now, matchDay);
+  await sellOre(ctx, owned, now, matchDay, oreReserve);
   // Ore to buy: short of the ore the next age needs, buy the cheapest open offer with the capital's wood. Every tier
   // buys: an easy tribe with no copper of its own used to sit in the Bronze Age all match with full stores, and the
   // purchase already leaves the capital a cushion of wood.
-  await buyOre(ctx, owned, matchDay);
+  await buyOre(ctx, owned, matchDay, oreReserve);
 
   // Aggression: raid or conquer a weak neighbour. Hard tribes get hungrier when they fall behind.
   const raidChance = (balance.ai.raidChance[temperament] ?? 0.15) * tier.aggression * behind * persona.aggression;
@@ -687,11 +693,13 @@ async function freeFrontier(db: Db, matchId: string, ownedIds: string[], ok: (id
 }
 
 /** List surplus ore on the market so other tribes (and humans) can buy their way into the next age. */
-async function sellOre(ctx: CommandContext, owned: MatchRegionRow[], now: Date, matchDay: number): Promise<void> {
+async function sellOre(ctx: CommandContext, owned: MatchRegionRow[], now: Date, matchDay: number, kept: Record<string, number>): Promise<void> {
   const { db, m, p } = ctx;
   // The next age costs ore too: that much stays home across the realm, so a peaceful tribe does not sell the iron it needs for Drill.
   const next = availableTechs(p.age, ctx.techs).find((t) => t.advancesTo !== undefined) ?? TECHS.find((t) => t.advancesTo === p.age + 1);
-  const reserve: Record<string, number> = next ? techCost(next, matchDay) : {};
+  // Rules 3: everything on the way to the next age (and the Hearth) stays, and spare horses are for sale too.
+  const reserve: Record<string, number> = economyRules() >= 3 ? kept : next ? techCost(next, matchDay) : {};
+  const kinds = economyRules() >= 3 ? (["copper", "tin", "iron", "horses"] as const) : (["copper", "tin", "iron"] as const);
   const pooled: Record<string, number> = {};
   for (const r of owned) for (const [k, v] of Object.entries(r.special as Record<string, number>)) pooled[k] = (pooled[k] ?? 0) + v;
   const open = await db
@@ -702,7 +710,7 @@ async function sellOre(ctx: CommandContext, owned: MatchRegionRow[], now: Date, 
   const listed = new Set(open.map((o) => o.offer));
   for (const row of owned) {
     if (row.frozenAt) continue;
-    for (const ore of ["copper", "tin", "iron"] as const) {
+    for (const ore of kinds) {
       if (listed.has(ore)) continue;
       const have = (row.special as Record<string, number>)[ore] ?? 0;
       if (have <= balance.ai.oreListAbove) continue;
@@ -734,17 +742,17 @@ async function sellOre(ctx: CommandContext, owned: MatchRegionRow[], now: Date, 
   }
 }
 
-/** Buy ore on the market when the next age advance needs more than the tribe holds. One purchase per pass. */
-async function buyOre(ctx: CommandContext, owned: MatchRegionRow[], matchDay: number): Promise<void> {
+/** Buy ore on the market when the next age advance (rules 3: anything on the way to it, or the Hearth) needs more than the tribe holds. One purchase per pass. */
+async function buyOre(ctx: CommandContext, owned: MatchRegionRow[], matchDay: number, kept: Record<string, number>): Promise<void> {
   const { db, m, p, techs } = ctx;
   const next = availableTechs(p.age, techs).find((t) => t.advancesTo !== undefined);
-  if (!next) return;
-  const cost = techCost(next, matchDay);
+  if (!next && economyRules() < 3) return;
+  const cost: Record<string, number> = economyRules() >= 3 ? kept : techCost(next!, matchDay);
   const capital = owned.find((r) => r.regionId === p.capitalRegionId);
   if (!capital || capital.frozenAt) return;
   const pooled: Record<string, number> = {};
   for (const r of owned) for (const [k, v] of Object.entries(r.special as Record<string, number>)) pooled[k] = (pooled[k] ?? 0) + v;
-  for (const ore of ["copper", "tin", "iron"] as const) {
+  for (const ore of ["copper", "tin", "iron", "horses"] as const) {
     const need = (cost[ore] ?? 0) - (pooled[ore] ?? 0);
     if (need <= 0) continue;
     const offers = await db

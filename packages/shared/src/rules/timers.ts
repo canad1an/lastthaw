@@ -17,6 +17,14 @@ export function buildingSeconds(def: BuildingDef, level: number): number {
   return Math.min(t.maxSeconds, def.baseSeconds * Math.pow(t.levelGrowth, Math.max(0, level - 1)) * Math.pow(t.lateTimeGrowth, Math.max(0, level - t.lateLevel)));
 }
 
+/** A thing's listed price in the match in scope: rules 3 adds the copper, tin, horses and iron the later ages ask for. */
+export function costOf(def: { cost: Cost; rules3?: Cost | undefined }): Cost {
+  if (!def.rules3 || economyRules() < 3) return def.cost;
+  const out: Cost = { ...def.cost };
+  for (const [k, v] of Object.entries(def.rules3)) out[k as keyof Cost] = (out[k as keyof Cost] ?? 0) + v;
+  return out;
+}
+
 /** Cost multiplier on a given match day (linear between the points in balance.timers.dayCost). */
 export function dayCostMultiplier(day: number): number {
   const pts = balance.timers.dayCost;
@@ -34,7 +42,7 @@ export function buildingCost(def: BuildingDef, level: number, day = 0, neighbors
   // A level with its own price is not on the level curve.
   const own = def.levelCost?.[level];
   const g = own ? 1 : Math.pow(t.costGrowth, Math.max(0, level - 1)) * Math.pow(t.lateCostGrowth, Math.max(0, level - t.lateLevel));
-  return scaleCost(own ?? def.cost, g * (def.wonder ? 1 : dayCostMultiplier(day)) * (def.perNeighbor ? Math.max(1, neighbors) : 1));
+  return scaleCost(own ?? costOf(def), g * (def.wonder ? 1 : dayCostMultiplier(day)) * (def.perNeighbor ? Math.max(1, neighbors) : 1));
 }
 
 /**
@@ -46,12 +54,12 @@ export function buildingCost(def: BuildingDef, level: number, day = 0, neighbors
 export function techCost(def: TechDef, day = 0): Cost {
   const mult = def.advancesTo !== undefined ? 1 : economyRules() >= 2 ? Math.sqrt(dayCostMultiplier(day)) : dayCostMultiplier(day);
   const out: Cost = {};
-  for (const [k, v] of Object.entries(def.cost)) out[k as keyof Cost] = Math.ceil(v * ((SPECIAL_RESOURCES as readonly string[]).includes(k) ? 1 : mult));
+  for (const [k, v] of Object.entries(costOf(def))) out[k as keyof Cost] = Math.ceil(v * ((SPECIAL_RESOURCES as readonly string[]).includes(k) ? 1 : mult));
   return out;
 }
 
 export function unitCost(def: UnitDef, qty: number, day = 0): Cost {
-  return scaleCost(def.cost, qty * Math.sqrt(dayCostMultiplier(day)));
+  return scaleCost(costOf(def), qty * Math.sqrt(dayCostMultiplier(day)));
 }
 
 /** Training a batch takes longer than one unit, but with a volume discount. */

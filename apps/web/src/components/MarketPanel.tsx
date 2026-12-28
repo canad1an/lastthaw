@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { regionById, tradeResource, type MatchStateView, type TradeResource, unitById, balance, RESOURCE_WORTH, fairAmount, MARKET_MAX_RATIO } from "@lastthaw/shared";
+import { regionById, tradeResource, type MatchStateView, type TradeResource, balance, RESOURCE_WORTH, fairAmount, MARKET_MAX_RATIO, unitName } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
 import { Button, Card, ErrorText, Field, Input, fmt } from "./ui.js";
 
@@ -70,7 +70,7 @@ export function MarketPanel({ matchId, state }: { matchId: string; state: MatchS
                 {state.mercenaries.map((o) => (
                   <li key={o.id} className="flex items-center gap-2 rounded bg-slate-950/60 px-2 py-1 text-slate-300">
                     <span className="flex-1">
-                      <span className="text-slate-200">{o.company[0]?.toUpperCase()}{o.company.slice(1)}</span>: {o.qty} {unitById.get(o.unitId)?.name ?? o.unitId} for {fmt(o.iron)} iron, paid from your capital. They stay {balance.events.mercenaries.hours} hours.
+                      <span className="text-slate-200">{o.company[0]?.toUpperCase()}{o.company.slice(1)}</span>: {o.qty} {unitName(o.unitId, o.qty)} for {fmt(o.iron)} iron, paid from your capital. They stay {balance.events.mercenaries.hours} hours.
                     </span>
                     <Button className="px-2 py-1 text-xs" onClick={() => hire.mutate(o.id)} disabled={hire.isPending}>
                       Hire

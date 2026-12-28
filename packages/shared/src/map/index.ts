@@ -133,7 +133,7 @@ export function validateWorld(w: WorldMap): void {
   }
   for (const r of w.regions) {
     if (r.neighbors.length + r.seaRoutes.length === 0) {
-      throw new Error(`Region ${r.id} has no neighbours`);
+      throw new Error(`Region ${r.id} has no neighbors`);
     }
     if (r.resources.length === 0) throw new Error(`Region ${r.id} has no resources`);
     for (const kind of ["neighbors", "seaRoutes"] as const) {

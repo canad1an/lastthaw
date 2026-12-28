@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { buildingById, regionById, techById, unitById, type MatchStateView, missionLabel } from "@lastthaw/shared";
+import { Fragment, useMemo, useState } from "react";
+import { buildingById, distanceKm, legOf, redirectBlocked, regionById, techById, unitById, type MatchStateView, missionLabel, unitName } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
-import { Card, CardHeader, ErrorText } from "./ui.js";
+import { Button, Card, CardHeader, ErrorText } from "./ui.js";
 import { Countdown, JobTime } from "./Countdown.js";
 
 /**
@@ -13,6 +13,14 @@ export function ActivityPanel({ matchId, state, clockOffsetMs, onSelect }: { mat
   const qc = useQueryClient();
   const cancel = useMutation({ mutationFn: (jobId: string) => api.cancelJob(matchId, jobId), onSuccess: () => void qc.invalidateQueries({ queryKey: keys.matchState(matchId) }) });
   const recall = useMutation({ mutationFn: (armyId: string) => api.recallArmy(matchId, armyId), onSuccess: () => void qc.invalidateQueries({ queryKey: keys.matchState(matchId) }) });
+  const redirect = useMutation({
+    mutationFn: (x: { armyId: string; to: string }) => api.redirectArmy(matchId, x.armyId, x.to),
+    onSuccess: () => {
+      setSending(null);
+      void qc.invalidateQueries({ queryKey: keys.matchState(matchId) });
+    },
+  });
+  const [sending, setSending] = useState<string | null>(null);
   const now = Date.now() + clockOffsetMs;
   const jobs = [...state.jobs].sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt));
   const research = jobs.filter((j) => j.kind === "research");
@@ -32,7 +40,7 @@ export function ActivityPanel({ matchId, state, clockOffsetMs, onSelect }: { mat
       const to = returning ? (a.returnsAt ?? a.arrivesAt) : a.arrivesAt;
       const units = Object.entries(a.units)
         .filter(([, n]) => n > 0)
-        .map(([id, n]) => `${n} ${unitById.get(id)?.name ?? id}`)
+        .map(([id, n]) => `${n} ${unitName(id, n)}`)
         .join(", ");
       const goods = Object.entries(a.cargo)
         .filter(([k, n]) => k !== "people" && n > 0)
@@ -53,7 +61,7 @@ export function ActivityPanel({ matchId, state, clockOffsetMs, onSelect }: { mat
     j.kind === "build"
       ? `${buildingById.get(j.refId ?? "")?.name ?? j.refId} lvl ${j.level}`
       : j.kind === "train"
-        ? `${j.qty} ${unitById.get(j.refId ?? "")?.name ?? j.refId}`
+        ? `${j.qty} ${unitName(j.refId ?? "", j.qty ?? 1)}`
         : (techById.get(j.refId ?? "")?.name ?? j.refId ?? "");
 
   const [open, setOpen] = useState<boolean>(() => {
@@ -96,7 +104,7 @@ export function ActivityPanel({ matchId, state, clockOffsetMs, onSelect }: { mat
       {!open ? null : (
         <>
       {total === 0 && <p className="text-xs text-slate-400">Nothing is building, training or researching. Pick a region to start something.</p>}
-      <ErrorText>{cancel.error?.message}</ErrorText>
+      <ErrorText>{(cancel.error ?? recall.error)?.message}</ErrorText>
       {research.length > 0 && (
         <Section title="Research">
           {research.map((j, i) => (
@@ -143,8 +151,8 @@ export function ActivityPanel({ matchId, state, clockOffsetMs, onSelect }: { mat
                 {isOpen && (
                   <ul className="ml-5 space-y-0.5 border-l border-slate-800 pl-2">
                     {g.items.map((it) => (
+                      <Fragment key={it.army.id}>
                       <Row
-                        key={it.army.id}
                         name={`${it.army.status === "returning" ? "returning to" : "→"} ${it.dest}${it.army.status === "returning" && it.army.note ? ` (${it.army.note})` : ""}`}
                         note={it.note}
                         to={it.to}
@@ -152,7 +160,12 @@ export function ActivityPanel({ matchId, state, clockOffsetMs, onSelect }: { mat
                         onClick={() => onSelect(it.army.targetRegionId)}
                         onCancel={it.army.status === "outbound" ? () => recall.mutate(it.army.id) : undefined}
                         cancelTitle="Recall: turn around and come home"
+                        onRedirect={!redirectBlocked(it.army) && state.owned.length > 1 ? () => { redirect.reset(); setSending((s) => (s === it.army.id ? null : it.army.id)); } : undefined}
                       />
+                      {sending === it.army.id && (
+                        <Redirect army={it.army} state={state} nowMs={now} pending={redirect.isPending} error={redirect.error?.message} onGo={(to) => redirect.mutate({ armyId: it.army.id, to })} />
+                      )}
+                      </Fragment>
                     ))}
                   </ul>
                 )}
@@ -176,7 +189,41 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Row({ name, note, to, clockOffsetMs, waiting, onCancel, onClick, cancelTitle = "Cancel", status, startsAt }: { name: string; note: string; to: string; clockOffsetMs: number; waiting?: boolean | undefined; onCancel?: (() => void) | undefined; onClick?: (() => void) | undefined; cancelTitle?: string; status?: string | undefined; startsAt?: string | undefined }) {
+/** Send a group on the road to another of my regions, the nearest to where it is now first. */
+function Redirect({ army, state, nowMs, pending, error, onGo }: { army: MatchStateView["armies"][number]; state: MatchStateView; nowMs: number; pending: boolean; error?: string | undefined; onGo: (to: string) => void }) {
+  const bound = army.status === "returning" ? army.originRegionId : army.targetRegionId;
+  const [options] = useState(() => {
+    const leg = legOf({ ...army, departsMs: Date.parse(army.departsAt), arrivesMs: Date.parse(army.arrivesAt), returnsMs: army.returnsAt ? Date.parse(army.returnsAt) : null, recalledMs: army.recalledAt ? Date.parse(army.recalledAt) : null }, nowMs);
+    const near = leg ? (leg.on <= leg.back ? leg.ahead : leg.behind) : bound;
+    return state.owned
+      .filter((o) => o.regionId !== bound && !o.frozen)
+      .map((o) => ({ id: o.regionId, name: `${regionById(o.regionId)?.name ?? o.regionId}${o.isCapital ? " (capital)" : ""}`, km: distanceKm(near, o.regionId) }))
+      .sort((a, b) => a.km - b.km);
+  });
+  const [to, setTo] = useState(options[0]?.id ?? "");
+  return (
+    <li className="space-y-1 rounded border border-slate-800 p-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-slate-400">Go to</span>
+        <select aria-label="Go to" value={to} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-2 py-1">
+          {options.map((o, i) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+              {i === 0 ? " · nearest" : ""}
+            </option>
+          ))}
+        </select>
+        <Button disabled={!to || pending} onClick={() => onGo(to)}>
+          Go
+        </Button>
+      </div>
+      <p className="text-xs text-slate-500">They leave the road they are on and stay there on arrival. A convoy with goods unloads, then goes home.</p>
+      <ErrorText>{error}</ErrorText>
+    </li>
+  );
+}
+
+function Row({ name, note, to, clockOffsetMs, waiting, onCancel, onClick, cancelTitle = "Cancel", status, startsAt, onRedirect }: { onRedirect?: (() => void) | undefined; name: string; note: string; to: string; clockOffsetMs: number; waiting?: boolean | undefined; onCancel?: (() => void) | undefined; onClick?: (() => void) | undefined; cancelTitle?: string; status?: string | undefined; startsAt?: string | undefined }) {
   return (
     <li className="flex items-center gap-2 text-sm">
       <button className={`min-w-0 flex-1 truncate text-left ${onClick ? "hover:text-white" : "cursor-default"}`} onClick={onClick}>
@@ -186,6 +233,11 @@ function Row({ name, note, to, clockOffsetMs, waiting, onCancel, onClick, cancel
       <span className={`tabular-nums ${waiting ? "text-slate-500" : "text-sky-300"}`}>
         {status ? <span className="text-xs text-amber-300">{status}</span> : startsAt ? <JobTime startsAt={startsAt} endsAt={to} clockOffsetMs={clockOffsetMs} /> : <Countdown to={to} clockOffsetMs={clockOffsetMs} />}
       </span>
+      {onRedirect && (
+        <button className="text-xs text-slate-600 hover:text-sky-300" onClick={onRedirect} title="Go to another region of mine" aria-label="Go to another region of mine">
+          ⇄
+        </button>
+      )}
       {onCancel && (
         <button className="text-xs text-slate-600 hover:text-rose-400" onClick={onCancel} title={cancelTitle}>
           {cancelTitle.startsWith("Recall") ? "↩" : "✕"}

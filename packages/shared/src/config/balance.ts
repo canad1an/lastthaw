@@ -243,6 +243,10 @@ export const balance = {
     overflowEveryHours: 8,
     /** A player sending overflow to the "neediest" region only sends it to a region less than this full (on average, of the goods sent); else to the capital. */
     neediestBelow: 0.5,
+    /** A convoy the player turned around keeps overflow from going back to that place for this many game hours. */
+    turnedBackHours: 24,
+    /** A store this full counts as full: overflow leaves it, and a route set to end when full ends. */
+    fullAt: 0.98,
     /**
      * Finishing one of these techs rebuilds the whole land fleet (every lesser hauler, at home or on the road) as the
      * named kind: the hauler ladder, one step an age from the Bronze Age on.
@@ -413,7 +417,9 @@ export const balance = {
     /** Rich finds: a mine, quarry or camp doubles its output for `hours`, and the neighbours hear. */
     boom: { chance: 0.4, hours: 48, mult: 2 },
     /** Expeditions: three or more hops into the unknown with three or more soldiers; outcome odds must sum to 1. */
-    expedition: { minHops: 3, minSoldiers: 3, artifact: 0.4, hoard: 0.3, tale: 0.2, ambush: 0.1, hoardIronPerAge: 300, taleHours: 48, taleLoyalty: 0.15, ambushLoss: 0.5 },
+    expedition: { minHops: 3, minSoldiers: 3, artifact: 0.4, hoard: 0.3, tale: 0.2, ambush: 0.1, hoardIronPerAge: 300, taleHours: 48, taleLoyalty: 0.15, ambushLoss: 0.5,
+      /** Economy rules 3: soldiers needed by the sender's age, and how many expeditions may be away at once. */
+      soldiersByAge: [3, 3, 5, 8, 12, 16, 20], maxOut: 3 },
     /** Pacts stop raids both ways; notice to end one; ceasefires are fixed; tribute has a deadline, refusal opens a window of double loot. */
     diplomacy: { napNoticeHours: 24, ceasefireHours: 48, tributeHours: 24, tributeCooldownHours: 72, causeForWarHours: 24, lootMult: 2 },
     /** Mercenary companies: offered now and then, hired for iron, gone again after `hours`. */

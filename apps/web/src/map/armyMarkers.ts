@@ -1,4 +1,4 @@
-import { balance, carryCapacity, onTrack, regionById, unitById, type ArmyView, type IncomingView, type ShipSightingView, missionLabel, laneName, laneKey } from "@lastthaw/shared";
+import { balance, carryCapacity, onTrack, regionById, unitById, type ArmyView, type IncomingView, type ShipSightingView, missionLabel, laneName, laneKey, unitName } from "@lastthaw/shared";
 import { mapAssets } from "./activeMap.js";
 
 /** Every sea lane's water path (tools/mapgen/src/sea-paths.mjs), from one shore to the other, in map units. */
@@ -135,10 +135,7 @@ function along(points: Array<{ x: number; y: number }>, p: number): { x: number;
 const fmtUnits = (u: Record<string, number>) =>
   Object.entries(u)
     .filter(([, n]) => n > 0)
-    .map(([id, n]) => {
-      const name = unitById.get(id)?.name ?? id;
-      return `${n} ${n === 1 ? name : name.endsWith("s") ? name : `${name}s`}`;
-    })
+    .map(([id, n]) => `${n} ${unitName(id, n)}`)
     .join(", ") || "no units";
 
 /** The first `p` (0..1) of a polyline, by distance: the points passed and the point reached. */
@@ -257,7 +254,7 @@ export function armyMarkers(armies: ArmyView[], incoming: IncomingView[], nowMs:
         i.units
           ? `seen from a watchtower: ${Object.entries(i.units)
               .filter(([, n]) => n > 0)
-              .map(([id, n]) => `${n} ${unitById.get(id)?.name ?? id}`)
+              .map(([id, n]) => `${n} ${unitName(id, n)}`)
               .join(", ")}`
           : `about ${i.size} units`,
         `arrives in ${formatCountdown((Date.parse(i.arrivesAt) - nowMs) / 1000)}`,

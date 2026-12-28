@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { capitalMover, reachableLevel, levelName, techById, AGES, availableBuildings, availableUnits, buildingBlockedBy, balance, buildingById, buildingCost, matchDayOf, buildingSeconds, canAfford, computeRates, normalizeAssignment, realSeconds, regionById, settle, totalPopulation, trainSeconds, unitById, unitCost, formatCountdown, type MatchStateView, type OwnedRegionView, type RegionEconomy, type SightedRegionView, type SpecialResource, distanceKm, NOTE_COLOURS, type NoteColour, loyaltyBand, loyaltyOutlook, HAULER_IDS, haulerCarry, type AgeIndex } from "@lastthaw/shared";
+import { capitalMover, reachableLevel, levelName, techById, AGES, availableBuildings, availableUnits, buildingBlockedBy, balance, buildingById, buildingCost, matchDayOf, buildingSeconds, canAfford, computeRates, normalizeAssignment, realSeconds, regionById, settle, totalPopulation, trainSeconds, unitById, unitCost, formatCountdown, type MatchStateView, type OwnedRegionView, type RegionEconomy, type SightedRegionView, type SpecialResource, distanceKm, NOTE_COLOURS, type NoteColour, loyaltyBand, loyaltyOutlook, HAULER_IDS, haulerCarry, type AgeIndex, unitName, costOf } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
 import { useNow } from "../hooks/useNow.js";
 import { Button, Card, CardHeader, ConfirmDialog, ErrorText, fmt, signed } from "./ui.js";
@@ -198,8 +198,7 @@ function ScoutHere({ matchId, state, regionId }: { matchId: string; state: Match
             return (
               <Button key={o.from} variant="ghost" className="w-full justify-between text-left" disabled={send.isPending} onClick={() => send.mutate(o)} title="They ride there, look around and come home; what they see goes into your notes on the region">
                 <span>
-                  Scout with {k} {unitById.get(o.unitId)?.name ?? o.unitId}
-                  {k === 1 ? "" : "s"} from {regionById(o.from)?.name ?? o.from}
+                  Scout with {k} {unitName(o.unitId, k)} from {regionById(o.from)?.name ?? o.from}
                   {k < n ? <span className="text-slate-500"> (all it has)</span> : null}
                 </span>
                 <span className="text-xs text-slate-400">{Math.round(o.km)} km</span>
@@ -277,7 +276,7 @@ function RegionNotes({ matchId, state, regionId }: { matchId: string; state: Mat
   const dirty = text.trim() !== (note?.text ?? "") || colour !== (note?.colour ?? null);
   if (!open) {
     return (
-      <button type="button" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-xs font-medium text-amber-200 hover:bg-amber-400/20" onClick={() => setOpen(true)} title="Pin this region on your map with a colour and keep private notes on it">
+      <button type="button" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-xs font-medium text-amber-200 hover:bg-amber-400/20" onClick={() => setOpen(true)} title="Pin this region on your map with a color and keep private notes on it">
         ✎ Mark region and add notes
       </button>
     );
@@ -341,14 +340,14 @@ function SightedDetails({ s }: { s: SightedRegionView }) {
   return (
     <div className="text-sm text-slate-300">
       <p>Owner: {s.ownerName ?? "nobody"}</p>
-      {s.wall && <p>Defences: {buildingById.get(s.wall)?.name ?? s.wall}</p>}
+      {s.wall && <p>Defenses: {buildingById.get(s.wall)?.name ?? s.wall}</p>}
       <p>Population: {s.population === null ? "unknown" : fmt(s.population)}</p>
       {s.units && (
         <p title="Seen live from a Watchtower of yours next door">
           Units there now:{" "}
           {Object.entries(s.units).length
             ? Object.entries(s.units)
-                .map(([id, n]) => `${n} ${unitById.get(id)?.name ?? id}`)
+                .map(([id, n]) => `${n} ${unitName(id, n)}`)
                 .join(", ")
             : "none"}
         </p>
@@ -426,7 +425,7 @@ function OwnedDetails({ matchId, state, owned, clockOffsetMs, speed }: { matchId
               {" "}
               Over capacity: growth has stopped.{" "}
               {state.advisors.some((a) => a.kind === "economic" && !a.unpaid && a.settings.population !== "off")
-                ? `Your Economic advisor moves the surplus (${Math.round(balance.economy.migrationPerHour * 100)}% an hour to neighbours with room, or balanced across your regions).`
+                ? `Your Economic advisor moves the surplus (${Math.round(balance.economy.migrationPerHour * 100)}% an hour to neighbors with room, or balanced across your regions).`
                 : "Move people out by hand, or hire an Economic advisor to do it."}
             </span>
           )}
@@ -750,7 +749,7 @@ function TrainTab({ matchId, state, owned, clockOffsetMs, qty }: { matchId: stri
           const n = Math.max(qty, 1, u.minBatch ?? 1);
           const cost = unitCost(u, n, matchDayOf(state, clockOffsetMs));
           // A mount comes out of the stores (the cost line shows horses in red when short); only a unit that needs a resource it does not pay for must stand where it is found.
-          const needs = (u.needsResource && !(u.cost[u.needsResource] ?? 0) && !region.resources.includes(u.needsResource)) || (u.naval && !region.coastal) || (u.needsBuilding && (owned.buildings[u.needsBuilding] ?? 0) < 1);
+          const needs = (u.needsResource && !(costOf(u)[u.needsResource] ?? 0) && !region.resources.includes(u.needsResource)) || (u.naval && !region.coastal) || (u.needsBuilding && (owned.buildings[u.needsBuilding] ?? 0) < 1);
           const ok = !queueFull && !needs && canAfford(stock, cost) && live.e.popWorkers >= n;
           const secs = realSeconds(trainSeconds(u, n), owned.effects.trainSpeed, state.match.speed);
           return (
@@ -943,7 +942,7 @@ function ArmyTab({ matchId, owned, state }: { matchId: string; owned: OwnedRegio
         </ul>
       )}
       {owned.conquered && <Occupiers key={owned.regionId} matchId={matchId} owned={owned} state={state} />}
-      <p className="text-xs text-slate-500">Defence bonus from buildings: +{Math.round(owned.effects.defense * 100)}%</p>
+      <p className="text-xs text-slate-500">Defense bonus from buildings: +{Math.round(owned.effects.defense * 100)}%</p>
       {entries.length > 0 && (
         <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2">
           <span className="text-xs text-slate-400">

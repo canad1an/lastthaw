@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { armySpeed, balance, isTroopCarrier, ridersOf, seatsOf, carriersOf, regionById, unitById, formatCountdown, type MatchStateView, type MissionKind, type OwnedRegionView, missionLabel } from "@lastthaw/shared";
+import { armySpeed, balance, isTroopCarrier, ridersOf, seatsOf, carriersOf, regionById, unitById, formatCountdown, type MatchStateView, type MissionKind, type OwnedRegionView, missionLabel, unitName, expeditionLimit, expeditionSoldiers } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
 import { play } from "../audio/sound.js";
 import { Button, Card, ErrorText, fmt } from "./ui.js";
@@ -17,7 +17,7 @@ const MISSIONS: Array<{ id: MissionKind; label: string; hint: string }> = [
   { id: "transport", label: "Send resources", hint: "Caravans (500 each) carry goods to your own or an ally's region. For regular deliveries use the Routes tab." },
   { id: "patrol", label: "Patrol", hint: "Ships only: hold the sea lane to the chosen coast for 12 hours and fight any enemy ship that uses it." },
   { id: "airstrike", label: "Airstrike", hint: "Bombers only: fly straight to the target from an Airfield, strike its defenders and fly home. Nothing is taken or held; walls do not stop bombs, an Anti-air battery shoots a share down." },
-  { id: "expedition", label: "Expedition", hint: "Three or more soldiers into a region at least three hops away that you have never seen. They may find an artifact (a free tech), a hoard of iron, a tale that lifts loyalty, or an ambush." },
+  { id: "expedition", label: "Expedition", hint: "Soldiers into a region at least three hops away that you have never seen. They may find an artifact (a free tech), a hoard of iron, a tale that lifts loyalty, or an ambush." },
 ];
 
 /** What the send form holds. It lives with the match page: picking a target on a phone closes the region screen and opens it again. */
@@ -69,7 +69,7 @@ export function SendArmy({
   const speed = Object.keys(chosen).length ? armySpeed(chosen) : 5;
   const route = useQuery({
     queryKey: ["route", matchId, owned.regionId, target, speed, JSON.stringify(chosen)],
-    queryFn: () => fetch(`/api/matches/${matchId}/route?from=${owned.regionId}&to=${target}&speed=${speed}&units=${encodeURIComponent(Object.entries(chosen).map(([id, n]) => `${id}:${n}`).join(","))}`, { credentials: "include" }).then((r) => r.json() as Promise<{ seconds?: number; path?: string[]; usesSea?: boolean; error?: string }>),
+    queryFn: () => fetch(`/api/matches/${matchId}/route?from=${owned.regionId}&to=${target}&speed=${speed}&units=${encodeURIComponent(Object.entries(chosen).map(([id, n]) => `${id}:${n}`).join(","))}`, { credentials: "include" }).then((r) => r.json() as Promise<{ seconds?: number; path?: string[]; usesSea?: boolean; horses?: number; byHand?: boolean; error?: string }>),
     enabled: !!target && target !== owned.regionId,
   });
   const send = useMutation({
@@ -128,9 +128,22 @@ export function SendArmy({
           Travel: {formatCountdown(route.data.seconds)} · {route.data.path!.length - 1} legs{route.data.usesSea ? " · by sea" : ""}
         </p>
       )}
+      {barred.length === 0 && (route.data?.horses ?? 0) > 0 && (
+        <p className={`text-xs ${route.data!.byHand ? "text-amber-300" : "text-slate-400"}`}>
+          {route.data!.byHand
+            ? `Siege engines need ${route.data!.horses} horse${route.data!.horses === 1 ? "" : "s"} from this region's stores. It has fewer, so they are hauled by hand at half speed.`
+            : `${route.data!.horses} horse${route.data!.horses === 1 ? "" : "s"} from this region's stores will draw the siege engines.`}
+        </p>
+      )}
+      {mission === "expedition" && (
+        <p className="text-xs text-slate-400">
+          Needs at least {expeditionSoldiers(state.me.age)} soldiers in your age.
+          {expeditionLimit() < Infinity ? ` ${state.armies.filter((a) => a.mission === "expedition").length} of ${expeditionLimit()} expeditions away.` : ""}
+        </p>
+      )}
       {barred.length > 0 && (
         <p className="text-xs text-amber-300">
-          {barred.map((id) => `${unitById.get(id)?.name ?? id}s`).join(" and ")} cannot go on this mission{attack ? "; only Trains and Trucks carry an attack" : ""}. Leave them behind.
+          {barred.map((id) => unitName(id, 2)).join(" and ")} cannot go on this mission{attack ? "; only Trains and Trucks carry an attack" : ""}. Leave them behind.
         </p>
       )}
       {noFighters && <p className="text-xs text-amber-300">Trains and Trucks do not fight: add soldiers.</p>}
@@ -241,7 +254,7 @@ export function IncomingWarnings({ state, clockOffsetMs, onSelect }: { state: Ma
                 <span className="text-rose-200" title="Seen from a watchtower">
                   ({Object.entries(i.units)
                     .filter(([, n]) => n > 0)
-                    .map(([id, n]) => `${n} ${unitById.get(id)?.name ?? id}`)
+                    .map(([id, n]) => `${n} ${unitName(id, n)}`)
                     .join(", ")})
                 </span>
               ) : (

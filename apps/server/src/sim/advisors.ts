@@ -610,7 +610,7 @@ async function guardLoyalty(
           break;
         }
         out.changed = true;
-        events.push({ action: "loyalty", regionId, text: `Cancelled ${buildingById.get(victim.refId ?? "")?.name ?? victim.refId} level ${victim.level ?? 1} at ${name(regionId)} to make room for the ${def.name}: ${why}.` });
+        events.push({ action: "loyalty", regionId, text: `Canceled ${buildingById.get(victim.refId ?? "")?.name ?? victim.refId} level ${victim.level ?? 1} at ${name(regionId)} to make room for the ${def.name}: ${why}.` });
         queue = await pendingRegionJobs(db, m.id, regionId);
       }
       try {

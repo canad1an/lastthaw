@@ -4,7 +4,7 @@
  * a muster at the nearest region with a land route, then the conquest. Training is supplied by convoys like builds.
  */
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { balance, availableBuildings, availableUnits, buildingBlockedBy, buildingById, breachOf, distanceKm, effectsOf, findRoute, regionById, soldierCount, unitById, wallBonusAgainst, wallOf, type AdvisorReport, type AdvisorSettings, type AdvisorSuggestion, type CampaignView, campaignView } from "@lastthaw/shared";
+import { balance, availableBuildings, availableUnits, buildingBlockedBy, buildingById, breachOf, distanceKm, effectsOf, findRoute, regionById, soldierCount, unitById, wallBonusAgainst, wallOf, type AdvisorReport, type AdvisorSettings, type AdvisorSuggestion, type CampaignView, campaignView, unitName } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { advisors, armies, jobs, matchRegions, players, playerTechs, regionSightings } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
@@ -135,7 +135,7 @@ async function frontOf(db: Db, m: MatchRow, p: PlayerRow, owned: MatchRegionRow[
 export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: AdvisorRow, now: Date, publisher: Publisher): Promise<AdvisorReport> {
   const events: AdvisorEvent[] = [];
   const logLine = (action: string, regionId: string | null, text: string) => events.push({ action, regionId, text });
-  const unitsText = (u: Record<string, number>) => Object.entries(u).filter(([, n]) => n > 0).map(([id, n]) => `${n} ${(unitById.get(id)?.name ?? id).toLowerCase()}${n === 1 ? "" : "s"}`).join(", ");
+  const unitsText = (u: Record<string, number>) => Object.entries(u).filter(([, n]) => n > 0).map(([id, n]) => `${n} ${unitName(id, n).toLowerCase()}`).join(", ");
   const c = balance.advisors.military;
   let settings = parseSettings(a.settings);
   const techRows = await db.select({ id: playerTechs.techId }).from(playerTechs).where(eq(playerTechs.playerId, p.id));
@@ -201,7 +201,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
         if (!err) {
           trained += want;
           orders += 1;
-          logLine("train", f.row.regionId, `Ordered ${want} ${best.name.toLowerCase()}${want === 1 ? "" : "s"} at ${regionById(f.row.regionId)?.name ?? f.row.regionId} for its garrison (${soldiers} of ${f.garrisonTarget} there).`);
+          logLine("train", f.row.regionId, `Ordered ${want} ${unitName(best.id, want).toLowerCase()} at ${regionById(f.row.regionId)?.name ?? f.row.regionId} for its garrison (${soldiers} of ${f.garrisonTarget} there).`);
         } else bump(/not enough|shipped/.test(err) ? "unaffordable" : /queue is full/.test(err) ? "queueFull" : "blocked");
       }
     }
@@ -427,7 +427,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
           bump("blocked");
         } else {
           cp.stage = "marching";
-          cp.note = `${empty ? "Settlers" : `${qty} ${best.name}${qty === 1 ? "" : "s"} and ${settlers} settlers`} marching from ${name(staging.regionId)} on ${name(t)}.`;
+          cp.note = `${empty ? "Settlers" : `${qty} ${unitName(best.id, qty)} and ${settlers} settlers`} marching from ${name(staging.regionId)} on ${name(t)}.`;
           logLine(empty ? "settle" : "attack", t, `${empty ? "Sent settlers" : `Marched ${unitsText(send)}`} from ${name(staging.regionId)} on ${name(t)}.`);
         }
         continue;
@@ -436,7 +436,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
       const parts: string[] = [];
       const freeWorkers = Math.floor(staging.popWorkers) - pending.filter((j) => j.regionId === staging.regionId && j.kind === "train").reduce((x, j) => x + (j.qty ?? 0), 0);
       let workersShort = false;
-      const order = async (unitId: string, wanted: number, unitName: string) => {
+      const order = async (unitId: string, wanted: number) => {
         if (wanted < 1 || orders >= c.trainPerPass) return;
         if (queuedAt(staging.regionId) >= balance.queue.slotsPerRegion) {
           bump("queueFull");
@@ -452,13 +452,13 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
         if (!err) {
           trained += n;
           orders += 1;
-          parts.push(`${n} ${unitName}`);
-          logLine("train", staging.regionId, `Ordered ${n} ${unitName} at ${name(staging.regionId)}, mustering for ${name(t)}.`);
+          parts.push(`${n} ${unitName(unitId, n).toLowerCase()}`);
+          logLine("train", staging.regionId, `Ordered ${n} ${unitName(unitId, n).toLowerCase()} at ${name(staging.regionId)}, mustering for ${name(t)}.`);
         } else bump(/not enough|shipped/.test(err) ? "unaffordable" : /queue is full/.test(err) ? "queueFull" : "blocked");
       };
-      await order(best.id, qty - have - trainingAt(staging.regionId, best.id), best.name.toLowerCase());
-      await order("settler", settlers - haveSettlers - trainingAt(staging.regionId, "settler"), "settlers");
-      if (siege) await order(siege.unit, siege.qty - haveSiege - trainingAt(staging.regionId, siege.unit), unitById.get(siege.unit)?.name.toLowerCase() ?? siege.unit);
+      await order(best.id, qty - have - trainingAt(staging.regionId, best.id));
+      await order("settler", settlers - haveSettlers - trainingAt(staging.regionId, "settler"));
+      if (siege) await order(siege.unit, siege.qty - haveSiege - trainingAt(staging.regionId, siege.unit));
       if (workersShort) {
         // Mara brings people when she is hired and allowed to move them; otherwise the player is told.
         const [mara] = await db.select({ settings: advisors.settings, unpaidSince: advisors.unpaidSince }).from(advisors).where(and(eq(advisors.matchId, m.id), eq(advisors.playerId, p.id), eq(advisors.kind, "economic"), isNull(advisors.firedAt))).limit(1);
@@ -478,7 +478,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
           }
         } else suggestions.push({ regionId: staging.regionId, text: `${name(staging.regionId)} has too few free workers to raise the force for ${name(t)}: move people there, or hire the Economic advisor to bring them.` });
       }
-      cp.note = `Mustering at ${name(staging.regionId)} for ${name(t)}: ${have} of ${qty} ${best.name.toLowerCase()}${qty === 1 ? "" : "s"}, ${haveSettlers} of ${settlers} settlers${siege ? `, ${haveSiege} of ${siege.qty} ${unitById.get(siege.unit)?.name.toLowerCase() ?? siege.unit}s` : ""}${parts.length ? `; ordered ${parts.join(", ")}` : ""}.`;
+      cp.note = `Mustering at ${name(staging.regionId)} for ${name(t)}: ${have} of ${qty} ${unitName(best.id, qty).toLowerCase()}, ${haveSettlers} of ${settlers} settlers${siege ? `, ${haveSiege} of ${siege.qty} ${unitName(siege.unit, siege.qty).toLowerCase()}` : ""}${parts.length ? `; ordered ${parts.join(", ")}` : ""}.`;
       continue;
     }
     // Marching: wait for the army; judge the outcome by who holds the region once it is over.

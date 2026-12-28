@@ -14,7 +14,7 @@ const VB = { x: 0, y: 85, w: 2000, h: 820 };
 const COLORS = ["#38bdf8", "#f472b6", "#a3e635", "#fb923c", "#c084fc", "#2dd4bf", "#facc15", "#f87171"];
 const TRIBES: Array<{ name: string; at: [number, number] }> = [
   { name: "Red Elk", at: [47, 2] },
-  { name: "Grey Fen", at: [34, 108] },
+  { name: "Gray Fen", at: [34, 108] },
   { name: "Salt Kings", at: [37, -88] },
   { name: "Sun Riders", at: [-12, -50] },
   { name: "Ashen Crows", at: [9, 8] },

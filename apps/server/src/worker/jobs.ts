@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { enterMap, scopeOfMatch } from "../map/scope.js";
 import type pino from "pino";
-import { AGES, buildingById, techById, unitById, balance, HAULER_IDS } from "@lastthaw/shared";
+import { AGES, buildingById, techById, unitById, balance, HAULER_IDS, unitName } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { events, jobs, matchRegions, matches, messages, playerTechs, players, armies } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
@@ -132,7 +132,7 @@ export async function runDueJobs(db: Db, publisher: Publisher, log: pino.Logger)
         units: { ...row.units, [job.refId]: (row.units[job.refId] ?? 0) + n },
       })
       .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, job.regionId)));
-    const subject = n < wanted ? `${n} of ${wanted} ${def.name} trained (not enough people)` : `${n} ${def.name} trained`;
+    const subject = n < wanted ? `${n} of ${wanted} ${unitName(def.id, wanted)} trained (not enough people)` : `${n} ${unitName(def.id, n)} trained`;
     await notify(tx, m.id, job.playerId, "build", subject, { regionId: job.regionId, unitId: job.refId, qty: n });
     const playerId = job.playerId;
     const regionId = job.regionId;

@@ -305,7 +305,7 @@ function LobbyView({ matchId, state, onBack }: { matchId: string; state: MatchSt
               {sel.river ? " · river" : ""}
             </p>
             <p className="text-sm text-slate-300">Resources: {sel.resources.map((r) => r.replace("_", " ")).join(", ")}</p>
-            <p className="text-sm text-slate-300">Neighbours: {sel.neighbors.length} by land, {sel.seaRoutes.length} by sea</p>
+            <p className="text-sm text-slate-300">Neighbors: {sel.neighbors.length} by land, {sel.seaRoutes.length} by sea</p>
             {optionSet.has(sel.id) ? (
               <Button onClick={() => pick.mutate(sel.id)} disabled={pick.isPending || sel.id === current}>
                 {sel.id === current ? "Your capital" : "Start here"}
@@ -722,7 +722,7 @@ function GameView({ matchId, state, rtStatus }: { matchId: string; state: MatchS
           <RegionPanel matchId={matchId} state={state} regionId={selected} clockOffsetMs={clockOffsetMs} onClose={() => setSelected(null)} target={target} onPickTarget={onPickTarget} onClearTarget={() => setTarget(null)} draft={draft} onDraft={setDraft} />
         ) : (
           <Card>
-            <p className="text-sm text-slate-400">Tap a region to see it. Your regions are in your colour, the flag marks your capital, and dashed outlines are unclaimed land you can settle.</p>
+            <p className="text-sm text-slate-400">Tap a region to see it. Your regions are in your color, the flag marks your capital, and dashed outlines are unclaimed land you can settle.</p>
           </Card>
         )}
         <TradeRoutesPanel matchId={matchId} state={state} selectedRegionId={selected} clockOffsetMs={clockOffsetMs} />

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { balance, colonizeBody, convertSettlersBody, findRoute, paceFor, isAirGroup, airRoute, armySpeed, sendArmyBody, travelSeconds, setCapitalBody, regionById, rallyBody, unitById, techEffectsOf } from "@lastthaw/shared";
+import { balance, colonizeBody, convertSettlersBody, findRoute, paceFor, isAirGroup, airRoute, armySpeed, sendArmyBody, travelSeconds, redirectArmyBody, horsesToDraw, handHaulFactor, setCapitalBody, regionById, rallyBody, unitById, techEffectsOf } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { armies, jobs, matchRegions, matches, playerTechs, players, tradeRoutes } from "../db/schema.js";
 import { matchNow } from "../sim/clock.js";
@@ -8,6 +8,7 @@ import { requireUser } from "../auth/session.js";
 import type { Publisher } from "../realtime/publish.js";
 import { httpError, requireRunning, sendArmy, type CommandContext } from "../sim/commands.js";
 import { disbandUnits, evacuateRegion } from "../sim/evacuate.js";
+import { recallRedirected, redirectArmy } from "../sim/redirect.js";
 import { convertSettlers } from "../sim/occupiers.js";
 import { relocateCapital } from "../sim/capital.js";
 import { waySetsFor } from "../sim/regions.js";
@@ -47,7 +48,11 @@ export async function armyRoutes(app: FastifyInstance, opts: { db: Db; publisher
     const route = isAirGroup(units) ? airRoute(q.from, q.to) : findRoute(q.from, q.to, techs.has(balance.travel.seaTech), roads, rails, harbors, undefined, paceFor(units));
     if (!route) throw httpError(400, techs.has(balance.travel.seaTech) ? "no route" : "no land route; Shipbuilding allows sea crossings");
     const speed = (Object.keys(units).length ? armySpeed(units) : Number(q.speed ?? 5) || 5) * (1 + techEffectsOf(techs).travel);
-    return { path: route.path, seconds: travelSeconds(route, speed, m.speed), usesSea: route.usesSea };
+    // Siege engines need horses from the region they leave; without enough of them the column goes at half pace.
+    const horses = horsesToDraw(units, route.usesSea);
+    const [from] = horses ? await db.select({ special: matchRegions.special, owner: matchRegions.ownerPlayerId }).from(matchRegions).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, q.from))).limit(1) : [];
+    const byHand = horses > 0 && (from?.owner !== p.id || ((from.special as Record<string, number>).horses ?? 0) < horses);
+    return { path: route.path, seconds: travelSeconds(route, speed, m.speed) * handHaulFactor(units, byHand), usesSea: route.usesSea, horses, byHand };
   });
 
   /** Evacuate a region: everyone and every unit moves to another of your regions with as much stock as they can carry. */
@@ -182,13 +187,17 @@ export async function armyRoutes(app: FastifyInstance, opts: { db: Db; publisher
         if (Object.entries(army.units).every(([id, n]) => n <= 0 || unitById.get(id)?.civilian)) continue;
         await db.transaction(async (tx) => {
           await requireRunning(tx, matchId);
+          if (army.redirectedAt) {
+            await recallRedirected(tx, ctx, army);
+            return;
+          }
           const travelled = Math.max(1000, now.getTime() - army.departsAt.getTime());
           const returnsAt = new Date(now.getTime() + travelled);
           await tx
             .update(jobs)
             .set({ cancelledAt: now })
             .where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "mission"), eq(jobs.refId, army.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
-          await tx.update(armies).set({ status: "returning", returnsAt, note: "recalled to rally" }).where(eq(armies.id, army.id));
+          await tx.update(armies).set({ status: "returning", returnsAt, recalledAt: now, note: "recalled to rally" }).where(eq(armies.id, army.id));
           await tx.insert(jobs).values({ matchId, playerId: p.id, regionId: army.originRegionId, kind: "mission", refId: army.id, startsAt: now, endsAt: returnsAt });
         });
         recalled += 1;
@@ -209,6 +218,10 @@ export async function armyRoutes(app: FastifyInstance, opts: { db: Db; publisher
       if (!army || army.matchId !== matchId || army.playerId !== p.id) throw httpError(404, "army not found");
       if (army.status === "fighting") throw httpError(409, "that army is in battle; it comes home when the fight is over");
       if (army.status !== "outbound") throw httpError(409, "that army is already on its way back");
+      if (army.redirectedAt) {
+        const r = await recallRedirected(tx, { m, p }, army);
+        return { returnsAt: r.arrivesAt, targetOwner: r.wasBoundFor };
+      }
       const now = matchNow(m);
       const travelled = Math.max(1000, now.getTime() - army.departsAt.getTime());
       const returnsAt = new Date(now.getTime() + travelled);
@@ -223,6 +236,18 @@ export async function armyRoutes(app: FastifyInstance, opts: { db: Db; publisher
     await publisher.toPlayer(matchId, p.id, "army.sent", { armyId, recalled: true });
     await publisher.toMatch(matchId, "region.updated", { regionId: result.targetOwner });
     return { ok: true, returnsAt: result.returnsAt.toISOString() };
+  });
+
+  /** Send a group on the road, out or home, to another of the player's regions instead. */
+  app.post("/api/matches/:id/armies/:armyId/redirect", async (req) => {
+    const user = requireUser(req);
+    const { id: matchId, armyId } = armyParams.parse(req.params);
+    const { toRegionId } = redirectArmyBody.parse(req.body);
+    const { m, p } = await loadContext(matchId, user.id);
+    const r = await db.transaction((tx) => redirectArmy(tx, { m, p }, armyId, toRegionId));
+    await publisher.toPlayer(matchId, p.id, "army.sent", { armyId, redirected: true });
+    await publisher.toMatch(matchId, "region.updated", { regionId: r.wasBoundFor });
+    return { ok: true, arrivesAt: r.arrivesAt.toISOString() };
   });
 
   app.post("/api/matches/:id/regions/:regionId/send", async (req) => {

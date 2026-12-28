@@ -1,4 +1,4 @@
-import { BUILDINGS, TECHS, UNITS, balance, computeRates, economyRules, effectsOf, regionById, storageCaps, techById, type BuildingDef, type RegionEconomy, type TechDef, type UnitDef, AGES, unitById } from "@lastthaw/shared";
+import { costOf, BUILDINGS, TECHS, UNITS, balance, computeRates, economyRules, effectsOf, regionById, storageCaps, techById, type BuildingDef, type RegionEconomy, type TechDef, type UnitDef, AGES, unitById } from "@lastthaw/shared";
 import type { Delta } from "./Tooltip.js";
 import { fmt, signed } from "./ui.js";
 
@@ -59,12 +59,12 @@ export function buildingPreview(def: BuildingDef, level: number, buildings: Reco
     }
   }
   if (e.haul) rows.push({ label: "Hauler legs ending here", before: `${pct(Math.min(balance.travel.waystationMaxCut, before.haul))} shorter`, after: `${pct(Math.min(balance.travel.waystationMaxCut, after.haul))} shorter`, tone: "up" });
-  if (e.defense) rows.push({ label: "Defence bonus", before: `+${pct(before.defense)}`, after: `+${pct(after.defense)}`, tone: "up" });
+  if (e.defense) rows.push({ label: "Defense bonus", before: `+${pct(before.defense)}`, after: `+${pct(after.defense)}`, tone: "up" });
   if (e.loyalty) rows.push({ label: "Loyalty bonus", before: `+${pct(before.loyalty)}`, after: `+${pct(after.loyalty)}`, tone: "up" });
   if (e.trainSpeed) rows.push({ label: "Training speed", before: `+${pct(before.trainSpeed)}`, after: `+${pct(after.trainSpeed)}`, tone: "up" });
   if (e.researchSpeed) rows.push({ label: "Research speed", before: `+${pct(before.researchSpeed)}`, after: `+${pct(after.researchSpeed)}`, tone: "up" });
-  if (def.perNeighbor) rows.push({ label: "Connects to", before: "", after: `${region.neighbors.length} neighbouring regions`, tone: "up" });
-  if (e.harbor) rows.push({ label: "Sea legs", before: "", after: `${Math.round((1 - balance.travel.harborBothFactor) * 100)}% faster to another harbour, ${Math.round((1 - balance.travel.harborOneFactor) * 100)}% faster to open coast`, tone: "up" });
+  if (def.perNeighbor) rows.push({ label: "Connects to", before: "", after: `${region.neighbors.length} neighboring regions`, tone: "up" });
+  if (e.harbor) rows.push({ label: "Sea legs", before: "", after: `${Math.round((1 - balance.travel.harborBothFactor) * 100)}% faster to another harbor, ${Math.round((1 - balance.travel.harborOneFactor) * 100)}% faster to open coast`, tone: "up" });
   if (def.perNeighbor) rows.push({ label: "Travel on road legs", before: "", after: `${Math.round((1 - balance.travel.roadBothFactor) * 100)}% faster (both ends), ${Math.round((1 - balance.travel.roadOneFactor) * 100)}% (one end)`, tone: "up" });
   if (e.harbor) rows.push({ label: "Sea routes", before: before.harbor ? "yes" : "no", after: "yes", tone: "up" });
 
@@ -87,7 +87,7 @@ function describeBuilding(def: BuildingDef): string {
   if (e.protect) per.push(`${e.protect} of each resource hidden from raiders`);
   if (e.extract) per.push(`extracts ${Object.entries(e.extract).map(([k, v]) => `${v} ${k}/h`).join(", ")} where available`);
   if (e.scrap) per.push(`smelts ${Object.entries(e.scrap).map(([k, v]) => `${v} ${k}/h`).join(", ")} of scrap where there is none`);
-  if (e.defense) per.push(`+${pct(e.defense)} defence`);
+  if (e.defense) per.push(`+${pct(e.defense)} defense`);
   if (e.loyalty) per.push(`+${pct(e.loyalty)} loyalty`);
   if (e.trainSpeed) per.push(`+${pct(e.trainSpeed)} training speed`);
   if (e.researchSpeed) per.push(`+${pct(e.researchSpeed)} research speed`);
@@ -100,12 +100,13 @@ export function unitPreview(def: UnitDef): { summary: string; rows: Delta[] } {
   const kmh = def.speed * balance.travel.speedScale;
   const rows: Delta[] = [
     { label: "Attack", before: "", after: String(def.attack) },
-    { label: "Defence", before: "", after: String(def.defense) },
+    { label: "Defense", before: "", after: String(def.defense) },
     ...(def.breach ? [{ label: "Siege (breaks walls)", before: "", after: String(def.breach) }] : []),
     { label: "Speed", before: "", after: `${kmh} km per game hour` },
     { label: "Carries", before: "", after: `${def.carry} loot` },
   ];
   const needs = [def.requires ? `needs ${techById.get(def.requires)?.name ?? def.requires}` : null, def.needsResource ? (def.cost[def.needsResource] ? `each takes ${def.needsResource} from the stores: bred at Stables where herds roam, or hauled in` : `trained only where there are ${def.needsResource}`) : null].filter(Boolean).join("; ");
+  if (def.drawn && economyRules() >= 3) rows.push({ label: "Drawn by", before: "", after: "1 horse per march, or half speed" });
   return { summary: `${def.description} Each unit takes one worker out of the fields.${needs ? ` ${needs[0]!.toUpperCase()}${needs.slice(1)}.` : ""}`, rows };
 }
 
@@ -141,14 +142,14 @@ export function techPreview(def: TechDef): { summary: string; unlocks: string[] 
     if (fx.growth) unlocks.push(`population growth ${p(fx.growth)}`);
     if (fx.extract) unlocks.push(`ore and horse extraction ${p(fx.extract)}`);
     if (fx.attack) unlocks.push(`attack ${p(fx.attack)}`);
-    if (fx.defense) unlocks.push(`defence ${p(fx.defense)}`);
+    if (fx.defense) unlocks.push(`defense ${p(fx.defense)}`);
     if (fx.trainSpeed) unlocks.push(`training ${p(fx.trainSpeed)} faster`);
     if (fx.researchSpeed) unlocks.push(`research ${p(fx.researchSpeed)} faster`);
     if (fx.travel) unlocks.push(`armies and caravans ${p(fx.travel)} faster`);
     if (fx.loyalty) unlocks.push(`loyalty ${p(fx.loyalty)} in every region`);
     if (fx.vision) unlocks.push(fx.vision >= 99 ? "live sight of the whole map" : `live sight ${fx.vision} hops beyond your borders`);
   }
-  const metals = Object.keys(def.cost).filter((k) => k === "copper" || k === "tin" || k === "iron" || k === "horses");
+  const metals = Object.keys(costOf(def)).filter((k) => k === "copper" || k === "tin" || k === "iron" || k === "horses");
   const note = metals.length ? ` Costs ${metals.join(" and ")}: these come from a Mine or Stables on a region that has them, from raids, or from the market.` : "";
   return { summary: def.description + note, unlocks };
 }

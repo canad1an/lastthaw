@@ -7,7 +7,7 @@ import { matches } from "../db/schema.js";
 import { matchLengthSeconds } from "../matches/start.js";
 import { uniqueSlug } from "../matches/slug.js";
 
-const FIRST = ["Frozen", "Bitter", "Howling", "Iron", "Grey", "Silent", "Black", "Pale", "Long", "Broken", "Burning", "Crimson", "Northern", "Hollow", "Glacial", "Ashen", "Shattered", "Sleeping", "Starving", "Last", "White", "Cold", "Wild", "Endless", "Scarred", "Dying", "Bleak", "Savage", "Hungry", "Brittle"];
+const FIRST = ["Frozen", "Bitter", "Howling", "Iron", "Gray", "Silent", "Black", "Pale", "Long", "Broken", "Burning", "Crimson", "Northern", "Hollow", "Glacial", "Ashen", "Shattered", "Sleeping", "Starving", "Last", "White", "Cold", "Wild", "Endless", "Scarred", "Dying", "Bleak", "Savage", "Hungry", "Brittle"];
 const SECOND = ["Winter", "Siege", "Frost", "Blizzard", "March", "Vanguard", "Thaw", "Tundra", "Glacier", "Campaign", "Redoubt", "Retreat", "Front", "Snowfall", "Hearth", "Ember", "Avalanche", "Garrison", "Rampart", "Ice", "Reckoning", "Crusade", "Dawn", "Watch", "Harvest", "Crossing", "Standoff", "Muster", "Advance", "Stand"];
 
 /** A war-or-winter name no other match has: "Howling Siege", "Iron Thaw", and so on. */

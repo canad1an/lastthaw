@@ -318,6 +318,12 @@ export const armies = pgTable(
     lane: text("lane"),
     /** Settlers aboard stay settlers on reaching a conquered region of the sender's, instead of joining its occupiers. */
     settlersStay: boolean("settlers_stay").notNull().default(false),
+    /** Siege engines hauled by hand (no horses to draw them where they set out): every leg takes twice as long. */
+    byHand: boolean("by_hand").notNull().default(false),
+    /** Sent on to another region while on the road: its way home is then a road of its own, not the time already walked. */
+    redirectedAt: timestamp("redirected_at", { withTimezone: true }),
+    /** Where a convoy was bound when the player redirected it, so overflow does not go straight back there. */
+    turnedFrom: text("turned_from"),
     originRegionId: text("origin_region_id").notNull(),
     targetRegionId: text("target_region_id").notNull(),
     units: jsonb("units").$type<Record<string, number>>().notNull().default({}),
@@ -405,6 +411,8 @@ export const tradeRoutes = pgTable(
     relayTo: text("relay_to"),
     /** Materials bound for a region at risk of rebelling: the next free convoy, and a few beyond the cap. Set by the Economic advisor each pass. */
     priority: boolean("priority").notNull().default(false),
+    /** Carry only what fits at the destination, and end the route once it is full of everything the route carries. */
+    stopWhenFull: boolean("stop_when_full").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("trade_routes_due_idx").on(t.nextAt), index("trade_routes_from_idx").on(t.matchId, t.fromRegionId)],

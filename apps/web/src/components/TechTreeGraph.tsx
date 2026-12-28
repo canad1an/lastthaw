@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
-import { AGES, BUILDINGS, TECHS, UNITS, buildingSeconds, formatCountdown, techSeconds, trainSeconds, type Cost } from "@lastthaw/shared";
+import { AGES, BUILDINGS, TECHS, UNITS, costOf, buildingSeconds, formatCountdown, techSeconds, trainSeconds, type Cost } from "@lastthaw/shared";
 
 /**
  * The whole tree as one picture: one band per age, techs in green, buildings
@@ -43,9 +43,9 @@ const cost = (c: Cost) =>
 
 function buildNodes(perRow: number): { nodes: Node[]; byId: Map<string, Node>; bands: Array<{ y: number; h: number }> } {
   const nodes: Node[] = [];
-  for (const t of TECHS) nodes.push({ id: t.id, kind: "tech", name: t.name, age: t.age, parents: [...(t.requires ?? [])], unlocks: [], tip: `${t.name} (tech, ${AGES[t.age]} Age)\n${t.description}\nCost: ${cost(t.cost)} · Time: ${formatCountdown(techSeconds(t))}${t.advancesTo !== undefined ? `\nAdvances to the ${AGES[t.advancesTo]} Age` : ""}`, x: 0, y: 0 });
-  for (const b of BUILDINGS) nodes.push({ id: b.id, kind: "building", name: b.name, age: b.age, parents: [b.requires, b.requiresBuilding].filter((x): x is string => !!x), unlocks: [], tip: `${b.name} (building, ${AGES[b.age]} Age)\n${b.description}\nCost: ${cost(b.cost)} · Time: ${formatCountdown(buildingSeconds(b, 1))} · up to level ${b.maxLevel}`, x: 0, y: 0 });
-  for (const u of UNITS) if (!u.hidden) nodes.push({ id: u.id, kind: "unit", name: u.name, age: u.age, parents: [u.requires, u.needsBuilding].filter((x): x is string => !!x), unlocks: [], tip: `${u.name} (unit, ${AGES[u.age]} Age)\n${u.description}\nAttack ${u.attack} · Defence ${u.defense}${u.breach ? ` · Siege ${u.breach}` : ""} · Speed ${u.speed} · Carry ${u.carry}\nCost: ${cost(u.cost)} each · Time: ${u.baseSeconds > 0 ? formatCountdown(trainSeconds(u, 1)) : "not trained"}`, x: 0, y: 0 });
+  for (const t of TECHS) nodes.push({ id: t.id, kind: "tech", name: t.name, age: t.age, parents: [...(t.requires ?? [])], unlocks: [], tip: `${t.name} (tech, ${AGES[t.age]} Age)\n${t.description}\nCost: ${cost(costOf(t))} · Time: ${formatCountdown(techSeconds(t))}${t.advancesTo !== undefined ? `\nAdvances to the ${AGES[t.advancesTo]} Age` : ""}`, x: 0, y: 0 });
+  for (const b of BUILDINGS) nodes.push({ id: b.id, kind: "building", name: b.name, age: b.age, parents: [b.requires, b.requiresBuilding].filter((x): x is string => !!x), unlocks: [], tip: `${b.name} (building, ${AGES[b.age]} Age)\n${b.description}\nCost: ${cost(costOf(b))} · Time: ${formatCountdown(buildingSeconds(b, 1))} · up to level ${b.maxLevel}`, x: 0, y: 0 });
+  for (const u of UNITS) if (!u.hidden) nodes.push({ id: u.id, kind: "unit", name: u.name, age: u.age, parents: [u.requires, u.needsBuilding].filter((x): x is string => !!x), unlocks: [], tip: `${u.name} (unit, ${AGES[u.age]} Age)\n${u.description}\nAttack ${u.attack} · Defense ${u.defense}${u.breach ? ` · Siege ${u.breach}` : ""} · Speed ${u.speed} · Carry ${u.carry}\nCost: ${cost(costOf(u))} each · Time: ${u.baseSeconds > 0 ? formatCountdown(trainSeconds(u, 1)) : "not trained"}`, x: 0, y: 0 });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   // What each node opens: the children that name it as a parent. Shown on the box, so the tree reads "this gives you that".
   for (const n of nodes) for (const p of n.parents) byId.get(p)?.unlocks.push(n.name);

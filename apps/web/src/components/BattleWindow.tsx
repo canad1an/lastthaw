@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { balance, formatCountdown, regionById, unitById, type BattleDetailView } from "@lastthaw/shared";
+import { balance, formatCountdown, regionById, unitById, type BattleDetailView, unitName } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
 import { useNow } from "../hooks/useNow.js";
 import { BattleScene } from "./battleScene.js";
@@ -9,14 +9,6 @@ import { BattleScene } from "./battleScene.js";
 const total = (u: Record<string, number>) => Object.values(u).reduce((a, b) => a + b, 0);
 const strengthOf = (u: Record<string, number>, stat: "attack" | "defense") => Object.entries(u).reduce((a, [id, n]) => a + n * (unitById.get(id)?.[stat] ?? 0), 0);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
-const SAME_PLURAL = new Set(["Militia", "Cavalry", "Infantry", "Artillery"]);
-/** "Spearman" to "Spearmen", "Cavalry" stays, the rest take an s. */
-const plural = (name: string) => (SAME_PLURAL.has(name) ? name : name.endsWith("man") ? name.slice(0, -3) + "men" : name + "s");
-const unitName = (id: string, n: number) => {
-  const name = unitById.get(id)?.name ?? id;
-  return n === 1 ? name : plural(name);
-};
-
 /**
  * The live battle: both armies painted on a battlefield, marching in and fighting in the middle while the rounds fell
  * them one or two at a time, then the strength of each side, what the defender has going for it, a countdown to the
@@ -101,7 +93,7 @@ function Battle({ b, now, myPlayerId, onClose, onSelectRegion, replayKey, onRepl
         {verdict && <p className={`mb-3 rounded px-3 py-2 text-sm ${b.result?.attackerWon ? "bg-rose-500/15 text-rose-100" : "bg-emerald-500/15 text-emerald-100"}`}>{verdict}</p>}
         <div className="grid gap-3 md:grid-cols-2">
           <Side label="Attackers" name={b.attacker.name} units={b.attacker.now} start={b.attacker.start} now={aNow} total={aStart} strength={strengthOf(b.attacker.now, "attack") * (1 + b.bonus.attack)} strengthLabel="attack" tone="rose" chips={[b.bonus.attack ? `techs +${pct(b.bonus.attack)}` : "", b.bonus.siege ? `siege ${b.bonus.siege}` : ""].filter(Boolean)} />
-          <Side label="Defenders" name={b.defender.name} units={b.defender.now} start={b.defender.start} now={dNow} total={dStart} strength={strengthOf(b.defender.now, "defense") * (1 + b.bonus.defense)} strengthLabel="defence" tone="sky" chips={[b.bonus.wallFull ? `walls +${pct(b.bonus.wallBonus)}${b.bonus.wallBonus < b.bonus.wallFull ? ` (breached from +${pct(b.bonus.wallFull)})` : ""}` : "no wall", b.bonus.terrain ? `terrain +${pct(b.bonus.terrain)}` : "", b.bonus.militia ? `${b.bonus.militia} militia` : ""].filter(Boolean)} />
+          <Side label="Defenders" name={b.defender.name} units={b.defender.now} start={b.defender.start} now={dNow} total={dStart} strength={strengthOf(b.defender.now, "defense") * (1 + b.bonus.defense)} strengthLabel="defense" tone="sky" chips={[b.bonus.wallFull ? `walls +${pct(b.bonus.wallBonus)}${b.bonus.wallBonus < b.bonus.wallFull ? ` (breached from +${pct(b.bonus.wallFull)})` : ""}` : "no wall", b.bonus.terrain ? `terrain +${pct(b.bonus.terrain)}` : "", b.bonus.militia ? `${b.bonus.militia} militia` : ""].filter(Boolean)} />
         </div>
         <div className="mt-3">
           <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">The rounds</p>

@@ -109,9 +109,9 @@ export const api = {
   research: (id: string, techId: string) => request<{ ok: true; jobId: string; endsAt: string }>("POST", `/api/matches/${id}/research`, { techId }),
   sendArmy: (id: string, regionId: string, body: { mission: string; targetRegionId: string; units: Record<string, number>; people: number; cargo: Record<string, number>; settlersStay?: boolean }) =>
     request<{ ok: true; armyId: string; arrivesAt: string; path: string[] }>("POST", `/api/matches/${id}/regions/${regionId}/send`, body),
-  createRoute: (id: string, regionId: string, body: { toRegionId: string; mode: "fixed" | "share"; load: Record<string, number>; share: number; caravans: number; everyHours: number; target?: Record<string, number> }) =>
+  createRoute: (id: string, regionId: string, body: { toRegionId: string; mode: "fixed" | "share"; load: Record<string, number>; share: number; caravans: number; everyHours: number; stopWhenFull?: boolean; target?: Record<string, number> }) =>
     request<{ id: string }>("POST", `/api/matches/${id}/regions/${regionId}/routes`, body),
-  updateRoute: (id: string, routeId: string, body: { toRegionId: string; mode: "fixed" | "share"; load: Record<string, number>; share: number; caravans: number; everyHours: number }) =>
+  updateRoute: (id: string, routeId: string, body: { toRegionId: string; mode: "fixed" | "share"; load: Record<string, number>; share: number; caravans: number; everyHours: number; stopWhenFull?: boolean }) =>
     request<{ ok: true }>("PATCH", `/api/matches/${id}/routes/${routeId}`, body),
   toggleRoute: (id: string, routeId: string) => request<{ ok: true; enabled: boolean }>("POST", `/api/matches/${id}/routes/${routeId}/toggle`, {}),
   deleteRoute: (id: string, routeId: string) => request<{ ok: true }>("DELETE", `/api/matches/${id}/routes/${routeId}`),
@@ -146,6 +146,7 @@ export const api = {
     request<{ ok: true; disbanded: number }>("POST", `/api/matches/${id}/regions/${regionId}/disband`, { units }),
   convertSettlers: (id: string, regionId: string, to: "occupiers" | "settlers", count: number) =>
     request<{ ok: true; settlers: number; occupiers: number }>("POST", `/api/matches/${id}/regions/${regionId}/convert-settlers`, { to, count }),
+  redirectArmy: (id: string, armyId: string, toRegionId: string) => request<{ ok: true; arrivesAt: string }>("POST", `/api/matches/${id}/armies/${armyId}/redirect`, { toRegionId }),
   recallArmy: (id: string, armyId: string) => request<{ ok: true; returnsAt: string }>("POST", `/api/matches/${id}/armies/${armyId}/recall`, {}),
   cancelJob: (id: string, jobId: string) => request<{ ok: true }>("POST", `/api/matches/${id}/jobs/${jobId}/cancel`, {}),
   advisorHistory: (id: string, kind: AdvisorKind) => request<{ events: Array<{ id: string; at: string; action: string; regionId: string | null; text: string }> }>("GET", `/api/matches/${id}/advisors/${kind}/history`),

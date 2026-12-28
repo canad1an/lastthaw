@@ -221,6 +221,20 @@ test.describe("the match page on a phone", () => {
     await page.getByRole("button", { name: "Send", exact: true }).click();
     expect((await sent).postDataJSON()).toMatchObject({ mission: "move", targetRegionId: staging, units: { settler: 8 }, settlersStay: true });
 
+    // On the road, they can be sent to another region of the player's: the picker fits, and the order goes through.
+    await page.getByRole("button", { name: "More" }).click();
+    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: "Activity" }).click();
+    await page.getByRole("button", { name: "Go to another region of mine" }).first().click({ timeout: 15_000 });
+    await expect(page.getByLabel("Go to", { exact: true })).toContainText("(capital) · nearest");
+    await page.getByLabel("Go to", { exact: true }).scrollIntoViewIfNeeded();
+    await expectFits(page, "send-elsewhere");
+    const turned = page.waitForResponse((r) => r.url().endsWith("/redirect"));
+    await page.getByRole("button", { name: "Go", exact: true }).click();
+    expect((await turned).status()).toBe(200);
+    await expect(page.getByLabel("Go to", { exact: true })).toHaveCount(0);
+    await back(page);
+
     // The conquered region's own Units tab: its occupiers, the warning, and both conversions.
     await back(page);
     await tapMap(staging);

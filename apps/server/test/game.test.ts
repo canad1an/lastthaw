@@ -189,7 +189,7 @@ describe("milestone 1 flow", () => {
     expect(state.owned[0]!.capacity).toBe(balance.economy.baseCapacity + (buildingById.get("huts")!.effect.capacity ?? 0));
     const inbox = (await a.call("GET", `/api/matches/${matchId}/messages`)).json() as { unread: number; messages: { subject: string }[] };
     expect(inbox.unread).toBeGreaterThanOrEqual(3); // plus any ice notices from the skipped days
-    expect(inbox.messages.map((m) => m.subject)).toEqual(expect.arrayContaining(["Huts level 1 finished", "3 Warrior trained", "Fire making researched"]));
+    expect(inbox.messages.map((m) => m.subject)).toEqual(expect.arrayContaining(["Huts level 1 finished", "3 Warriors trained", "Fire making researched"]));
 
     // Cancelling a not-yet-started job refunds in full.
     const woodBefore = matchStateView.parse((await a.call("GET", `/api/matches/${matchId}/state`)).json()).owned[0]!.wood;

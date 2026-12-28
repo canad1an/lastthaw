@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { balance, HAULER_IDS, haulerCarry, regionById, reliefMoveCap, supplyConvoyCap, unitById, type MatchStateView } from "@lastthaw/shared";
+import { balance, HAULER_IDS, haulerCarry, regionById, reliefMoveCap, supplyConvoyCap, unitById, type MatchStateView, unitName } from "@lastthaw/shared";
 import { fmt } from "./ui.js";
 
 /**
@@ -44,7 +44,7 @@ export function LogisticsPanel({ state, onSelect }: { state: MatchStateView; onS
                   !state.me.techs.includes("wagon_building") ? ", or research Wagon building: it turns every caravan into a wagon that carries 1,200" : ", or research the next hauler tech (Wainwrights, Railways, Internal combustion): each rebuilds your whole fleet as the better kind"
                 }.`
               : "",
-            stalledSea.length > 0 ? `Short of cargo ships: ${stalledSea.length} route${stalledSea.length === 1 ? "" : "s"} with goods waiting at a harbour for a ship. Build Cogs (Shipbuilding, in a region with a Harbor) on that coast; galleys are warships and carry no goods.` : "",
+            stalledSea.length > 0 ? `Short of cargo ships: ${stalledSea.length} route${stalledSea.length === 1 ? "" : "s"} with goods waiting at a harbor for a ship. Build Cogs (Shipbuilding, in a region with a Harbor) on that coast; galleys are warships and carry no goods.` : "",
           ]
             .filter(Boolean)
             .join(" "),
@@ -130,7 +130,7 @@ export function LogisticsPanel({ state, onSelect }: { state: MatchStateView; onS
               return (
                 <li key={a.id}>
                   <button className="hover:text-white" onClick={() => onSelect(a.targetRegionId)}>
-                    {Object.entries(a.units).map(([id, n]) => `${n} ${unitById.get(id)?.name.toLowerCase() ?? id}${n === 1 ? "" : "s"}`).join(", ")} → {regionById(dest)?.name}
+                    {Object.entries(a.units).map(([id, n]) => `${n} ${unitName(id, n).toLowerCase()}`).join(", ")} → {regionById(dest)?.name}
                   </button>
                   <span className="text-slate-500">
                     {" "}· {aboard.length ? aboard.map(([k, v]) => `${fmt(v)} ${k}`).join(", ") + " aboard" : "empty"}

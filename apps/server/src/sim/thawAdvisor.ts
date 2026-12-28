@@ -187,7 +187,7 @@ export async function thawPass(db: Db, m: MatchRow, p: PlayerRow, a: AdvisorRow,
         .map((id) => ({ id, r: route(source.row.regionId, id), day: freezeDayForLatitude(Math.abs(regionById(id)!.lat)) }))
         .filter((o) => o.r)
         .sort((u, v) => (v.day ?? 999) - (u.day ?? 999) || distanceKm(source.row.regionId, u.id) - distanceKm(source.row.regionId, v.id))[0];
-      if (!target) suggestions.push({ regionId: source.row.regionId, text: `No free land on the warm side can be reached from ${name(source.row.regionId)}; take some from a neighbour, or hire the Military advisor to.` });
+      if (!target) suggestions.push({ regionId: source.row.regionId, text: `No free land on the warm side can be reached from ${name(source.row.regionId)}; take some from a neighbor, or hire the Military advisor to.` });
       else {
         const need = balance.settle.settlersRequired;
         const have = spareSettlers(source.row);

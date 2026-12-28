@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { balance, regionById, unitById, type MatchStateView, type OwnedRegionView, type TradeRouteView, caravanCarry, HAULER_IDS, bestHauler, haulerCarry } from "@lastthaw/shared";
+import { balance, regionById, unitById, type MatchStateView, type OwnedRegionView, type TradeRouteView, caravanCarry, HAULER_IDS, bestHauler, haulerCarry, unitName } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
 import { Button, ErrorText, fmt } from "./ui.js";
 import { Countdown } from "./Countdown.js";
@@ -36,6 +36,7 @@ export function RoutesTab({ matchId, state, owned, clockOffsetMs, allRoutes = fa
   const [share, setShare] = useState(0.3);
   const [count, setCount] = useState(2);
   const [every, setEvery] = useState(2);
+  const [stopWhenFull, setStopWhenFull] = useState(true);
   const [editing, setEditing] = useState<TradeRouteView | null>(null);
   const startEdit = (r: TradeRouteView) => {
     setEditing(r);
@@ -45,6 +46,7 @@ export function RoutesTab({ matchId, state, owned, clockOffsetMs, allRoutes = fa
     setShare(r.share || 0.3);
     setCount(r.caravans);
     setEvery(r.everyHours);
+    setStopWhenFull(r.stopWhenFull);
   };
   const update = useMutation({
     mutationFn: (body: Parameters<typeof api.updateRoute>[2]) => api.updateRoute(matchId, editing!.id, body),
@@ -70,7 +72,7 @@ export function RoutesTab({ matchId, state, owned, clockOffsetMs, allRoutes = fa
   return (
     <div className="space-y-3 text-sm">
       <p className="text-xs text-slate-400">
-        {caravans === 0 ? "No haulers" : haulersHome.map((h) => `${h.n} ${h.name}${h.n === 1 ? "" : "s"}`).join(", ")} at home · the best carries {perCaravan}. Train more under Train; each hauler tech rebuilds the whole fleet as the better kind. Roads speed them up; trains run at full speed only on track, between two regions with Roads level 2 (the Railway).
+        {caravans === 0 ? "No haulers" : haulersHome.map((h) => `${h.n} ${unitName(h.id, h.n)}`).join(", ")} at home · the best carries {perCaravan}. Train more under Train; each hauler tech rebuilds the whole fleet as the better kind. Roads speed them up; trains run at full speed only on track, between two regions with Roads level 2 (the Railway).
       </p>
 
       {routes.length > 0 && (
@@ -133,6 +135,15 @@ export function RoutesTab({ matchId, state, owned, clockOffsetMs, allRoutes = fa
                 <span className="text-xs text-slate-500">game h</span>
               </label>
             </div>
+            {mode !== "stockup" && state.owned.some((o) => o.regionId === to) && (
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={stopWhenFull} onChange={(e) => setStopWhenFull(e.target.checked)} className="mt-1 accent-sky-500" />
+                <span>
+                  End when the destination is full
+                  <span className="block text-xs text-slate-400">Carries only what fits there, then the route removes itself.</span>
+                </span>
+              </label>
+            )}
             <p className="text-xs text-slate-500">
               {mode === "stockup"
                 ? `Delivers these totals in trips of up to ${count} caravans (${fmt(count * perCaravan)} goods), one trip per game hour while caravans are home, then the route removes itself. Works for a region your settlers are still walking to.`
@@ -141,7 +152,7 @@ export function RoutesTab({ matchId, state, owned, clockOffsetMs, allRoutes = fa
             <div className="flex flex-wrap gap-2">
               {editing ? (
                 <>
-                  <Button disabled={update.isPending || !to || mode === "stockup"} onClick={() => update.mutate({ toRegionId: to, mode: mode === "share" ? "share" : "fixed", load: mode === "share" ? {} : load, share: mode === "share" ? share : 0, caravans: count, everyHours: every })}>
+                  <Button disabled={update.isPending || !to || mode === "stockup"} onClick={() => update.mutate({ toRegionId: to, mode: mode === "share" ? "share" : "fixed", load: mode === "share" ? {} : load, share: mode === "share" ? share : 0, caravans: count, everyHours: every, stopWhenFull })}>
                     Save changes
                   </Button>
                   <Button variant="ghost" onClick={() => setEditing(null)}>
@@ -159,6 +170,7 @@ export function RoutesTab({ matchId, state, owned, clockOffsetMs, allRoutes = fa
                       share: mode === "share" ? share : 0,
                       caravans: count,
                       everyHours: every,
+                      stopWhenFull: mode !== "stockup" && stopWhenFull,
                       ...(mode === "stockup" ? { target: load } : {}),
                     })
                   }
@@ -199,7 +211,7 @@ function RouteRow({ r, showFrom, editing, clockOffsetMs, onToggle, onDelete, onR
           {showFrom ? `${regionById(r.fromRegionId)?.name} ` : ""}→ {regionById(r.toRegionId)?.name}{r.relayTo && r.relayTo !== r.toRegionId ? ` (bound for ${regionById(r.relayTo)?.name})` : ""}: {what}
         </span>
         <span className="text-xs text-slate-500">
-          {r.caravans} caravans · every {r.everyHours}h
+          {r.caravans} caravans · every {r.everyHours}h{r.stopWhenFull ? " · until full" : ""}
         </span>
       </div>
       <div className="flex items-center justify-between gap-2 text-xs text-slate-500">

@@ -73,7 +73,7 @@ export function composePost(f: TribeFacts, rng: () => number): string {
   }
   if (f.daysToIce !== null && f.daysToIce <= 4) lines.push(pick(rng, [`The ice is ${Math.max(1, Math.round(f.daysToIce))} day${Math.round(f.daysToIce) === 1 ? "" : "s"} from ${f.capital ?? "the capital"}. Wagons are loading.`, `${Math.max(1, Math.round(f.daysToIce))} day${Math.round(f.daysToIce) === 1 ? "" : "s"} of warmth left at ${f.capital ?? "home"}. South it is.`]));
   else if (f.daysToIce !== null && f.daysToIce <= 10) lines.push(pick(rng, [`The frost reaches ${f.capital ?? "us"} in about ${Math.round(f.daysToIce)} days. Settlers are heading south.`, `${Math.round(f.daysToIce)} days until the ice takes ${f.capital ?? "the capital"}. Enough time, if nobody interferes.`]));
-  else if (rng() < 0.35) lines.push(pick(rng, ["Trade route to the coast is open if anyone has iron.", "Looking for a non-aggression pact with a sensible neighbour.", "Our scouts saw a horde camp to the north. Lock your doors.", "Any tribe with horses to spare, the market is open."]));
+  else if (rng() < 0.35) lines.push(pick(rng, ["Trade route to the coast is open if anyone has iron.", "Looking for a non-aggression pact with a sensible neighbor.", "Our scouts saw a horde camp to the north. Lock your doors.", "Any tribe with horses to spare, the market is open."]));
   return lines.join(" ");
 }
 
@@ -113,7 +113,7 @@ async function gatherFacts(tx: Tx, m: MatchRow, p: typeof players.$inferSelect, 
     of: standings.length,
     capital: p.capitalRegionId ? (regionById(p.capitalRegionId)?.name ?? null) : null,
     daysToIce: freeze !== null ? freeze - day : null,
-    lastBattle: b && report ? { won: attacker ? !!report.attackerWon : !report.attackerWon, attacker, other: (attacker ? report.defenderName : report.attackerName) ?? "a neighbour", region: report.regionName ?? "the border" } : null,
+    lastBattle: b && report ? { won: attacker ? !!report.attackerWon : !report.attackerWon, attacker, other: (attacker ? report.defenderName : report.attackerName) ?? "a neighbor", region: report.regionName ?? "the border" } : null,
     leader: standings[0] && standings[0].id !== p.id ? standings[0].name : null,
     temperament: parseProfile(p.aiProfile).temperament,
   };

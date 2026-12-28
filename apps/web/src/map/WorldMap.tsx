@@ -573,14 +573,14 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
         return (
           <foreignObject x={0} y={0} width={MAP_W} height={MAP_H} pointerEvents="none">
             <div style={{ position: "absolute", left: `${sx}%`, top: `${sy}%`, transform: "translate(34px, -50%)" }} className="pointer-events-none w-max max-w-[24rem] rounded-md border border-slate-700 bg-slate-950/95 px-3 py-2 text-xs text-slate-200 shadow-xl">
-              <p className="text-sm font-medium">Harbour at {regionById(hoverHarbor)?.name ?? hoverHarbor}</p>
+              <p className="text-sm font-medium">Harbor at {regionById(hoverHarbor)?.name ?? hoverHarbor}</p>
               <p className="text-slate-400">
                 Harbor level {level}
                 {wall ? ` · behind ${buildingById.get(wall)?.name ?? wall}` : " · no walls"}
               </p>
-              {defences.length > 0 && <p className="text-slate-400">Defences: {defences.join(", ")}</p>}
+              {defences.length > 0 && <p className="text-slate-400">Defenses: {defences.join(", ")}</p>}
               {anyShip ? <UnitChips units={ships} size="h-10 w-10" /> : <p className="text-slate-500">No ships moored here.</p>}
-              <p className="text-slate-500">Ships here serve this harbour's sea routes; spare ones are called to other harbours on a lane.</p>
+              <p className="text-slate-500">Ships here serve this harbor's sea routes; spare ones are called to other harbors on a lane.</p>
             </div>
           </foreignObject>
         );

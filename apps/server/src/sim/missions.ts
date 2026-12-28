@@ -2,7 +2,7 @@ import { heldSettlers } from "./occupiers.js";
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { claimBounties } from "./objectives.js";
 import { tribeBattleTalk } from "./tribeVoice.js";
-import { balance, isTroopCarrier, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost } from "@lastthaw/shared";
+import { balance, isTroopCarrier, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost, unitName, costOf, handHaulFactor } from "@lastthaw/shared";
 import { matchDayAt, matchNow } from "./clock.js";
 import { advisors, armies, battles, jobs, matchRegions, players, regionSightings, playerTechs, tradeRoutes, events } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
@@ -468,7 +468,7 @@ async function sendHome(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, units: Uni
       await tx.update(armies).set({ status: "done", units, cargo: {} }).where(eq(armies.id, army.id));
       return;
     }
-    const seconds = await legSeconds(tx, m, ctx, walk.route, units, at, 5);
+    const seconds = (await legSeconds(tx, m, ctx, walk.route, units, at, 5)) * handHaulFactor(units, army.byHand);
     const returnsAt = new Date(at.getTime() + seconds * 1000);
     await tx.update(armies).set({ status: "returning", units, cargo, returnsAt, note, originRegionId: walk.home, path: [...walk.route.path].reverse() }).where(eq(armies.id, army.id));
     await tx.insert(jobs).values({ matchId: m.id, playerId: army.playerId, regionId: walk.home, kind: "mission", refId: army.id, startsAt: at, endsAt: returnsAt });
@@ -476,7 +476,7 @@ async function sendHome(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, units: Uni
   }
   // The way home may use the sea only if the way out did (or the player can sail): a land convoy does not swim back.
   const route = routeFor(ctx, army.targetRegionId, army.originRegionId, pathUsesSea(army.path), units) ?? { path: [army.targetRegionId, army.originRegionId], cost: 1000, usesSea: false };
-  const seconds = await legSeconds(tx, m, ctx, route, units, at, 5);
+  const seconds = (await legSeconds(tx, m, ctx, route, units, at, 5)) * handHaulFactor(units, army.byHand);
   const returnsAt = new Date(at.getTime() + seconds * 1000);
   // The way home is the path kept (origin first, as on the way out), so the map draws the road it really takes: a convoy
   // that called at stops came in on the last leg only, and the way back may differ from the way out.
@@ -620,7 +620,8 @@ async function deliverUnits(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publis
     for (const [k, v] of Object.entries(army.cargo)) if (k !== "people" && v > 0) rows.push({ resource: k, amount: v });
     if ((army.cargo.people ?? 0) > 0) rows.push({ resource: "people", amount: (army.cargo.people ?? 0) * 50 });
     for (const [id, n] of Object.entries(army.units)) {
-      const cost = unitById.get(id)?.cost ?? {};
+      const def = unitById.get(id);
+      const cost = def ? costOf(def) : {};
       const worth = Object.values(cost).reduce((a, b) => a + (b ?? 0), 0);
       if (n > 0 && worth > 0) rows.push({ resource: `unit:${id}`, amount: n * worth });
     }
@@ -1228,7 +1229,7 @@ async function finishBattle(tx: Tx, m: MatchRow, b: typeof battles.$inferSelect,
     const unitsText = (u: UnitCounts) =>
       Object.entries(u)
         .filter(([, n]) => n > 0)
-        .map(([id, n]) => `${n} ${unitById.get(id)?.name ?? id}`)
+        .map(([id, n]) => `${n} ${unitName(id, n)}`)
         .join(", ") || "nothing";
     const lost = (u: UnitCounts) => Object.values(u).reduce((a, b) => a + b, 0);
     const verb = army.mission === "raid" ? "raided" : "attacked";
@@ -1304,7 +1305,7 @@ export async function dropLostJobs(tx: Tx, m: MatchRow, playerId: string, region
     }
     await tx.delete(tradeRoutes).where(eq(tradeRoutes.id, r.id));
   }
-  await notify(tx, m.id, playerId, "system", `${ids.length} build${ids.length === 1 ? "" : "s"} and training at ${regionById(regionId)?.name ?? regionId} cancelled: the region is no longer yours`, { regionId });
+  await notify(tx, m.id, playerId, "system", `${ids.length} build${ids.length === 1 ? "" : "s"} and training at ${regionById(regionId)?.name ?? regionId} canceled: the region is no longer yours`, { regionId });
   return ids.length;
 }
 
@@ -1371,7 +1372,7 @@ export async function cancelObsoleteLevels(db: Db): Promise<number> {
         await tx.delete(tradeRoutes).where(eq(tradeRoutes.id, r.id));
       }
       const name = buildingById.get(j.refId ?? "")?.name ?? j.refId;
-      if (j.playerId) await notify(tx, m.id, j.playerId, "system", `${name} level ${j.level} at ${regionById(j.regionId!)?.name ?? j.regionId} cancelled and refunded: Roads has one level now, and once you know Railways every road carries track`, { regionId: j.regionId });
+      if (j.playerId) await notify(tx, m.id, j.playerId, "system", `${name} level ${j.level} at ${regionById(j.regionId!)?.name ?? j.regionId} canceled and refunded: Roads has one level now, and once you know Railways every road carries track`, { regionId: j.regionId });
     });
     n += 1;
   }
