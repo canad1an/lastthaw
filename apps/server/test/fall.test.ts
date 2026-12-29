@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { balance, findRoute, regionById } from "@lastthaw/shared";
 import { createDb, type Db } from "../src/db/client.js";
-import { advisors, armies, battles, jobs, matches, matchRegions, messages, players, users } from "../src/db/schema.js";
+import { advisors, armies, battles, jobs, matches, matchMilestones, matchRegions, messages, players, users } from "../src/db/schema.js";
 import { sendArmy, type CommandContext } from "../src/sim/commands.js";
 import { handleRegionLost } from "../src/sim/missions.js";
 import { militaryPass } from "../src/sim/militaryAdvisor.js";
@@ -122,6 +122,31 @@ describe("a capital falls, a region is evacuated", () => {
     expect((await army(raid.id)).playerId).toBe(me.id);
     await arrive(raid.id);
     expect((await region(MINE2)).units).toMatchObject({ warrior: 12 });
+  });
+
+  it.each([["one of several regions", true], ["their only region", false]])("a capital that was %s pays the bonus once and is announced", async (_what, hasMore) => {
+    enterMap(scopeOf(m));
+    if (!hasMore) await setRegion(THEIRS);
+    await takeCapital();
+    const won = await db.select().from(matchMilestones).where(eq(matchMilestones.matchId, m.id));
+    expect(won).toHaveLength(1);
+    expect(won[0]).toMatchObject({ key: `capital_${foe.id}`, playerId: me.id });
+    expect((await db.select().from(messages).where(and(eq(messages.playerId, me.id), sql`${messages.payload}->>'milestone' = ${`capital_${foe.id}`}`)))[0]!.payload).toMatchObject({ points: balance.win.milestones.capital });
+    const told = await db.select().from(messages).where(and(eq(messages.playerId, me.id), sql`${messages.payload}->>'realmTaken' = 'true'`));
+    expect(told).toHaveLength(1);
+    expect((told[0]!.payload as { regions: unknown[] }).regions).toHaveLength(hasMore ? 2 : 1);
+    expect((await region(THEIR_CAP)).ownerPlayerId).toBe(me.id);
+    // Losing it again changes nothing: they are already out.
+    await takeCapital();
+    expect(await db.select().from(matchMilestones).where(eq(matchMilestones.matchId, m.id))).toHaveLength(1);
+  });
+
+  it("no bonus when their only region is lost to nobody", async () => {
+    enterMap(scopeOf(m));
+    await setRegion(THEIRS);
+    await takeCapital(null);
+    expect((await db.select().from(players).where(eq(players.id, foe.id)))[0]!.eliminatedAt).not.toBeNull();
+    expect(await db.select().from(matchMilestones).where(eq(matchMilestones.matchId, m.id))).toHaveLength(0);
   });
 
   it("nobody inherits the attackers when the capital was not taken by a player", async () => {

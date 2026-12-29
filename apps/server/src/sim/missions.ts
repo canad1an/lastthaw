@@ -1255,13 +1255,19 @@ async function finishBattle(tx: Tx, m: MatchRow, b: typeof battles.$inferSelect,
   if (conquered) after(() => publisher.toMatch(m.id, "region.conquered", { regionId: army.targetRegionId, by: pid }));
 }
 
-/** A player lost a region: move the capital if needed, eliminate if nothing is left. A capital taken by a player hands them the whole realm. */
+/** A player lost a region: out if it was their capital or their last. A capital taken by a player hands them the whole realm and the capital bonus. */
 export async function handleRegionLost(tx: Tx, m: MatchRow, playerId: string, regionId: string, at: Date, byPlayerId: string | null = null): Promise<void> {
   const [p] = await tx.select().from(players).where(eq(players.id, playerId)).for("update");
   if (!p) return;
   await dropLostJobs(tx, m, playerId, regionId, at);
   // Nor is it on any advisor's list of regions to leave alone any more.
   await tx.execute(sql`update ${advisors} set settings = jsonb_set(settings, '{skipRegions}', (settings->'skipRegions') - ${regionId}) where match_id = ${m.id} and player_id = ${playerId} and settings->'skipRegions' ? ${regionId}`);
+  if (p.capitalRegionId === regionId) {
+    // Lose the capital, lose the game. Taken by a player, the whole realm goes to them; frozen or rebelled, it falls apart into neutral tribes.
+    // Checked before the last-region case below: a capital that was all they had pays its bonus and is announced like any other.
+    await eliminatePlayer(tx, m, playerId, at, `Your capital, ${regionById(regionId)?.name ?? regionId}, has fallen. The realm is lost.`, byPlayerId);
+    return;
+  }
   const remaining = await tx
     .select({ regionId: matchRegions.regionId, pop: matchRegions.popWorkers })
     .from(matchRegions)
@@ -1273,11 +1279,6 @@ export async function handleRegionLost(tx: Tx, m: MatchRow, playerId: string, re
       await endOrders(tx, m, { id: playerId, name: p.name }, winner && !winner.hidden ? winner.id : null, at);
       await notify(tx, m.id, playerId, "system", "Your last region has fallen. You can watch the rest of the match and join the next one.", {});
     }
-    return;
-  }
-  if (p.capitalRegionId === regionId) {
-    // Lose the capital, lose the game. Taken by a player, the whole realm goes to them; frozen or rebelled, it falls apart into neutral tribes.
-    await eliminatePlayer(tx, m, playerId, at, `Your capital, ${regionById(regionId)?.name ?? regionId}, has fallen. The realm is lost.`, byPlayerId);
   }
 }
 
