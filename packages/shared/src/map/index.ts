@@ -84,7 +84,7 @@ export interface RegionLink {
   via: "land" | "sea";
 }
 
-/** Land and sea neighbours of a region. Throws on an unknown id. */
+/** Land and sea neighbors of a region. Throws on an unknown id. */
 export function neighborsOf(id: string): RegionLink[] {
   const byId = data().byId;
   const region = byId.get(id);

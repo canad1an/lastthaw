@@ -45,13 +45,13 @@ const HEIGHT = 1000;
 const EARTH_RADIUS_KM = 6371;
 const R2 = EARTH_RADIUS_KM * EARTH_RADIUS_KM;
 
-/** Islands smaller than this with no land neighbour are dropped outright. */
+/** Islands smaller than this with no land neighbor are dropped outright. */
 const MIN_ISLAND_KM2 = 2000;
-/** Countries below 0.25% of total value are merged into a neighbour... */
+/** Countries below 0.25% of total value are merged into a neighbor... */
 const COUNTRY_VALUE_SHARE = 0.0025;
 /** ...unless they are at least this big (keeps Switzerland, Ireland, Cuba, Sri Lanka). */
 const MIN_COUNTRY_AREA_KM2 = 25_000;
-/** A province with no same-country neighbour within this distance is detached. */
+/** A province with no same-country neighbor within this distance is detached. */
 const SAME_COUNTRY_REACH_KM = 1500;
 /** Detached provinces at least this big stay as their own region (Alaska, Hawaii, Svalbard). */
 const STANDALONE_KM2 = 20_000;
@@ -389,7 +389,7 @@ async function main(): Promise<void> {
   const totalValue = [...countries.values()].reduce((s, c) => s + c.value, 0);
   const threshold = totalValue * COUNTRY_VALUE_SHARE;
 
-  // Step 2: small countries merge into the neighbour with the largest shared border.
+  // Step 2: small countries merge into the neighbor with the largest shared border.
   const surviving = new Set<string>();
   for (const c of countries.values()) {
     if (c.provs.length === 0) continue;
@@ -444,7 +444,7 @@ async function main(): Promise<void> {
     c.provs = [];
   }
   console.log(
-    `${surviving.size} countries kept, ${small.length - droppedCountries.length} merged into neighbours, ` +
+    `${surviving.size} countries kept, ${small.length - droppedCountries.length} merged into neighbors, ` +
       `${droppedCountries.length} dropped (${droppedCountries.join(", ")})`,
   );
 
@@ -808,7 +808,7 @@ async function main(): Promise<void> {
   }
 
   // Step 8: simplify + SVG paths, tuned to the byte budget.
-  // Shared borders use one uniform weight so neighbours stay watertight; coastline arcs
+  // Shared borders use one uniform weight so neighbors stay watertight; coastline arcs
   // (owned by a single province) of oversized regions get a higher per-arc threshold.
   const geoPath = d3.geoPath(projection).digits(1);
   const isPolyGeom = (g: GeometryObject): g is TopoPolygon | TopoMultiPolygon =>

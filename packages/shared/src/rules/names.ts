@@ -1,7 +1,7 @@
 /**
  * Names people choose: tribe names, game names, alliance names and tags. Refused when they carry an
  * address or a pitch (that is advertising, not a name) or a slur or crude word. The check is on a
- * normalised form: lower case, look-alike digits and symbols turned back into letters, repeats collapsed,
+ * normalized form: lower case, look-alike digits and symbols turned back into letters, repeats collapsed,
  * so "fr33 cryp7o" and "F.U.C.K" are seen for what they are. Ordinary words that merely contain a
  * rude string (Cassandra, Scunthorpe, Cumberland) pass: the crude list matches whole words, and only a few
  * strings that never appear innocently are matched anywhere.
@@ -10,7 +10,7 @@
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "@": "a", $: "s", "!": "i", "|": "l", "+": "t", "(": "c" };
 
 /** Lower case, look-alikes to letters, everything but letters and digits to spaces, runs of the same letter squeezed. */
-export function normaliseName(name: string): string {
+export function normalizeName(name: string): string {
   const folded = name
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -29,7 +29,7 @@ const ADVERTISING = [
   "casino", "crypto", "bitcoin", "btc", "ethereum", "forex", "nft", "airdrop", "giveaway", "freemoney", "promo", "promocode", "discount", "coupon", "buynow", "cheap", "forsale", "onlyfans", "telegram", "whatsapp", "escort", "viagra", "cialis", "betting", "sportsbet", "1xbet", "bet365", "slots", "jackpot", "clickhere", "subscribe", "followme", "dmme", "earnmoney", "makemoney", "sugardaddy", "hookup", "porn", "xxx", "sexchat", "camgirl", "nude",
 ];
 
-/** Crude words and slurs, matched as whole words in the normalised form. */
+/** Crude words and slurs, matched as whole words in the normalized form. */
 const CRUDE_WORDS = [
   "fuck", "fucker", "fucking", "motherfucker", "shit", "bullshit", "cunt", "cock", "dick", "dickhead", "pussy", "asshole", "arsehole", "bitch", "whore", "slut", "twat", "wanker", "bastard", "prick", "jizz", "cum", "anal", "rape", "rapist", "pedo", "paedo", "pedophile", "nazi", "hitler",
   "nigger", "nigga", "faggot", "fag", "dyke", "tranny", "retard", "retarded", "spic", "chink", "gook", "kike", "wetback", "raghead", "towelhead", "coon", "beaner",
@@ -44,7 +44,7 @@ const crudeWord = new RegExp(`\\b(${CRUDE_WORDS.join("|")})s?\\b`);
 export function nameProblem(name: string): string | null {
   // Spaced-out letters ("c u n t") are caught by testing the space-free forms as whole words too.
   // Two forms: repeats squeezed to a pair (so "coon" and "ass" keep their shape) and to a single letter (so "fuuuuck" reads as "fuck").
-  const norm = normaliseName(name);
+  const norm = normalizeName(name);
   const single = norm.replace(/(.)\1+/g, "$1");
   const forms = [norm, single];
   const squeezed = forms.map((f) => f.replace(/\s+/g, ""));

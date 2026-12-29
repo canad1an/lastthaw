@@ -167,8 +167,8 @@ async function relocateCapital(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, pub
  */
 /**
  * Migration: a region over its capacity sends a share of the surplus, every
- * tick, to neighbouring regions of the same owner that have room, split by
- * how much room each has. A nearly full one sends to nearly empty neighbours
+ * tick, to neighboring regions of the same owner that have room, split by
+ * how much room each has. A nearly full one sends to nearly empty neighbors
  * only, so a fresh conquest next to a full region fills. Workers only;
  * soldiers and occupiers stay.
  */
@@ -192,7 +192,7 @@ export async function migrateCrowded(tx: Tx, m: MatchRow, now: Date, hours: numb
   for (const r of rows) {
     const cap = await capacityOf(r);
     const over = popOf(r) - cap >= 1;
-    // Over capacity: the surplus goes to any neighbour with room. Nearly full: down to migrationKeeps, to empty neighbours only.
+    // Over capacity: the surplus goes to any neighbor with room. Nearly full: down to migrationKeeps, to empty neighbors only.
     const excess = over ? popOf(r) - cap : popOf(r) >= cap * e.migrationFullAbove ? popOf(r) - cap * e.migrationKeeps : 0;
     if (excess < 1) continue;
     // A tick at 1x is a few game minutes, so the share is often a fraction of a person: round it up by chance, so the
@@ -200,7 +200,7 @@ export async function migrateCrowded(tx: Tx, m: MatchRow, now: Date, hours: numb
     const want = excess * share;
     const movers = Math.min(Math.floor(want) + (Math.random() < want % 1 ? 1 : 0), Math.max(0, Math.floor(r.popWorkers) - 1));
     if (movers < 1) continue;
-    // Neighbours of mine with room, weighted by room.
+    // Neighbors of mine with room, weighted by room.
     const dests: Array<{ row: MatchRegionRow; room: number }> = [];
     for (const n of regionById(r.regionId)?.neighbors ?? []) {
       const d = byId.get(n);
@@ -384,7 +384,7 @@ async function settleLand(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publishe
   after(() => publisher.toPlayer(m.id, pid, "region.conquered", { regionId: army.targetRegionId }));
 }
 
-/** True when two consecutive regions of a path are not land neighbours: that leg was a sea crossing. */
+/** True when two consecutive regions of a path are not land neighbors: that leg was a sea crossing. */
 function pathUsesSea(path: readonly string[]): boolean {
   return path.some((id, i) => i > 0 && !(regionById(path[i - 1]!)?.neighbors.includes(id) ?? true));
 }
@@ -770,8 +770,8 @@ async function deliverCargo(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publis
 }
 
 /**
- * The hand-over at a harbour: what a convoy brought for a further shore goes into the route for the next leg (a ship
- * across the lane, or a land hauler on from the far harbour), created here if it does not exist yet, so the next
+ * The hand-over at a harbor: what a convoy brought for a further shore goes into the route for the next leg (a ship
+ * across the lane, or a land hauler on from the far harbor), created here if it does not exist yet, so the next
  * dispatch carries it on. Returns false when there is no way on, in which case the goods are simply delivered here.
  */
 async function handOver(tx: Tx, m: MatchRow, playerId: string, r: { id: string; toRegionId: string; relayTo: string | null; forJobId: string | null }, take: Record<string, number>, at: Date): Promise<boolean> {
@@ -847,7 +847,7 @@ async function carryOverflowOn(tx: Tx, m: MatchRow, army: ArmyRow, at: Date): Pr
   await tx.update(matchRegions).set(set).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, row.regionId)));
   const seconds = await legSeconds(tx, m, ctx, route, army.units, at);
   const arrivesAt = new Date(at.getTime() + seconds * 1000);
-  // The haulers go on as a fresh transport from here, so afterwards they walk home from the capital to this region.
+  // The haulers go on as a fresh transport from here, so afterward they walk home from the capital to this region.
   await tx.update(armies).set({ status: "done", units: {}, cargo: {} }).where(eq(armies.id, army.id));
   const [next] = await tx
     .insert(armies)
@@ -858,14 +858,14 @@ async function carryOverflowOn(tx: Tx, m: MatchRow, army: ArmyRow, at: Date): Pr
   return true;
 }
 
-/** One line of what a scout saw: owner, people, soldiers and the defences. */
+/** One line of what a scout saw: owner, people, soldiers and the defenses. */
 export function describeSighting(s: { ownerName: string | null; population: number; units: Record<string, number>; buildings: Record<string, number>; frozen: boolean }): string {
   const soldiers = Object.entries(s.units).reduce((a, [id, n]) => a + (unitById.get(id)?.civilian ? 0 : n), 0);
-  const defences = Object.entries(s.buildings)
+  const defenses = Object.entries(s.buildings)
     .filter(([id]) => (buildingById.get(id)?.effect.defense ?? 0) > 0)
     .map(([id, lvl]) => `${buildingById.get(id)?.name ?? id} ${lvl}`)
     .join(", ");
-  return `Scouted: ${s.frozen ? "frozen, " : ""}${s.ownerName ? `held by ${s.ownerName}` : "nobody's"}, ${s.population} people, ${soldiers} soldiers${defences ? `, ${defences}` : ""}.`;
+  return `Scouted: ${s.frozen ? "frozen, " : ""}${s.ownerName ? `held by ${s.ownerName}` : "nobody's"}, ${s.population} people, ${soldiers} soldiers${defenses ? `, ${defenses}` : ""}.`;
 }
 
 /** Add a dated line to a player's notes on a region (creating the note), keeping the newest lines when it grows long. */
@@ -884,7 +884,7 @@ export async function appendRegionNote(tx: Tx, m: MatchRow, playerId: string, re
   }
   await tx
     .insert(regionNotes)
-    .values({ matchId: m.id, playerId, regionId, text, colour: null, updatedAt: at })
+    .values({ matchId: m.id, playerId, regionId, text, color: null, updatedAt: at })
     .onConflictDoUpdate({ target: [regionNotes.matchId, regionNotes.playerId, regionNotes.regionId], set: { text, updatedAt: at } });
 }
 
@@ -1042,7 +1042,7 @@ async function battle(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publisher: P
   const attackerTech = await ownerTechEffects(tx, army.playerId);
   const defenderTech = await ownerTechEffects(tx, target.ownerPlayerId);
   const seed = `${m.seed}:${army.id}:${at.getTime()}`;
-  // Settlers travelling with a conquest wait behind the lines; they occupy if the battle is won and retreat with the survivors if it is lost.
+  // Settlers traveling with a conquest wait behind the lines; they occupy if the battle is won and retreat with the survivors if it is lost.
   const { settler: settlersAlong = 0, ...marching } = army.units;
   // The Trains and Trucks they rode in wait there too: they neither fight nor soak up losses.
   const carriersAlong: UnitCounts = {};
@@ -1269,6 +1269,8 @@ export async function handleRegionLost(tx: Tx, m: MatchRow, playerId: string, re
   if (remaining.length === 0) {
     if (!p.eliminatedAt) {
       await tx.update(players).set({ eliminatedAt: at, capitalRegionId: null }).where(eq(players.id, playerId));
+      const [winner] = byPlayerId ? await tx.select({ id: players.id, hidden: players.hidden }).from(players).where(eq(players.id, byPlayerId)).limit(1) : [];
+      await endOrders(tx, m, { id: playerId, name: p.name }, winner && !winner.hidden ? winner.id : null, at);
       await notify(tx, m.id, playerId, "system", "Your last region has fallen. You can watch the rest of the match and join the next one.", {});
     }
     return;
@@ -1281,18 +1283,18 @@ export async function handleRegionLost(tx: Tx, m: MatchRow, playerId: string, re
 
 /**
  * A region is no longer the player's (taken, rebelled, given up): every build and training they had queued there is
- * cancelled at once, and the materials set aside for them at other regions go back on those regions' shelves (when
+ * canceled at once, and the materials set aside for them at other regions go back on those regions' shelves (when
  * still the player's), the materials routes dropped. Nothing is refunded at the lost region itself. Returns how many
- * were cancelled.
+ * were canceled.
  */
 export async function dropLostJobs(tx: Tx, m: MatchRow, playerId: string, regionId: string, at: Date): Promise<number> {
   const open = await tx
     .select({ id: jobs.id })
     .from(jobs)
-    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, playerId), eq(jobs.regionId, regionId), inArray(jobs.kind, ["build", "train"]), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, playerId), eq(jobs.regionId, regionId), inArray(jobs.kind, ["build", "train"]), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
   if (!open.length) return 0;
   const ids = open.map((j) => j.id);
-  await tx.update(jobs).set({ cancelledAt: at }).where(inArray(jobs.id, ids));
+  await tx.update(jobs).set({ canceledAt: at }).where(inArray(jobs.id, ids));
   const routes = await tx.select().from(tradeRoutes).where(and(eq(tradeRoutes.matchId, m.id), inArray(tradeRoutes.forJobId, ids))).for("update");
   for (const r of routes) {
     const held = Object.fromEntries(Object.entries(r.held).filter(([, v]) => v > 0));
@@ -1320,7 +1322,7 @@ export async function cancelJobsInLostRegions(db: Db): Promise<number> {
     .from(jobs)
     .innerJoin(matches, eq(matches.id, jobs.matchId))
     .leftJoin(matchRegions, and(eq(matchRegions.matchId, jobs.matchId), eq(matchRegions.regionId, jobs.regionId)))
-    .where(and(eq(matches.status, "running"), inArray(jobs.kind, ["build", "train"]), isNull(jobs.completedAt), isNull(jobs.cancelledAt), isNotNull(jobs.regionId), sql`${matchRegions.ownerPlayerId} is distinct from ${jobs.playerId}`))
+    .where(and(eq(matches.status, "running"), inArray(jobs.kind, ["build", "train"]), isNull(jobs.completedAt), isNull(jobs.canceledAt), isNotNull(jobs.regionId), sql`${matchRegions.ownerPlayerId} is distinct from ${jobs.playerId}`))
     .limit(200);
   let n = 0;
   for (const s of stale) {
@@ -1335,7 +1337,7 @@ export async function cancelJobsInLostRegions(db: Db): Promise<number> {
 
 /**
  * Builds queued for a level a building no longer has (Roads level 2, the old Railway, from before every road carried
- * track): cancelled, what was paid handed back to the region and what was set aside for them returned. Run by the
+ * track): canceled, what was paid handed back to the region and what was set aside for them returned. Run by the
  * worker every minute; it finds nothing once they are gone.
  */
 export async function cancelObsoleteLevels(db: Db): Promise<number> {
@@ -1345,14 +1347,14 @@ export async function cancelObsoleteLevels(db: Db): Promise<number> {
     .select()
     .from(jobs)
     .innerJoin(matches, eq(matches.id, jobs.matchId))
-    .where(and(eq(matches.status, "running"), eq(jobs.kind, "build"), isNull(jobs.completedAt), isNull(jobs.cancelledAt), isNotNull(jobs.regionId), sql.join([sql`(`, sql.join(tops, sql` or `), sql`)`])))
+    .where(and(eq(matches.status, "running"), eq(jobs.kind, "build"), isNull(jobs.completedAt), isNull(jobs.canceledAt), isNotNull(jobs.regionId), sql.join([sql`(`, sql.join(tops, sql` or `), sql`)`])))
     .limit(100);
   let n = 0;
   for (const { jobs: j, matches: m } of stale) {
     enterMap(scopeOf(m));
     await db.transaction(async (tx) => {
       const at = matchNow(m);
-      await tx.update(jobs).set({ cancelledAt: at }).where(eq(jobs.id, j.id));
+      await tx.update(jobs).set({ canceledAt: at }).where(eq(jobs.id, j.id));
       const row = await settleAndLockRegion(tx, m.id, j.regionId!, at, m.speed, resourceMultOf(m));
       const paid = ((j.payload ?? {}) as { paid?: Record<string, number> }).paid ?? {};
       if (j.playerId && row.ownerPlayerId === j.playerId && Object.keys(paid).length) {
@@ -1380,11 +1382,57 @@ export async function cancelObsoleteLevels(db: Db): Promise<number> {
 }
 
 /**
- * Knock a player out: their queues and routes stop and their armies disband where they stand. Their regions go to
+ * A player is out: everything they had under way stops. Attacks of theirs on the player who beat them change sides
+ * (see takeOverAttackers), every other army disbands where it stands, a battle they were fighting is closed, and their
+ * queues, routes and open market orders go.
+ */
+async function endOrders(tx: Tx, m: MatchRow, loser: { id: string; name: string }, byId: string | null, at: Date): Promise<void> {
+  const { marketOrders } = await import("../db/schema.js");
+  // Their battles have no round left to come once their jobs stop, so each is closed here; nobody's losses are applied.
+  const fights = await tx.select().from(battles).where(and(eq(battles.matchId, m.id), eq(battles.attackerPlayerId, loser.id), eq(battles.status, "fighting")));
+  for (const b of fights) {
+    const live = b.live as BattleLive;
+    const report = { regionName: regionById(b.regionId)?.name ?? b.regionId, regionId: b.regionId, mission: live.mission, attackerName: live.attacker.name, defenderName: live.defender.name, attackerWon: false, rounds: b.round, attacker: { before: live.attacker.start, losses: {} }, defender: { before: live.defender.start, losses: {} }, loot: {}, conquered: false, note: "called off" };
+    await tx.update(battles).set({ status: "done", report, nextRoundAt: null }).where(eq(battles.id, b.id));
+  }
+  await tx
+    .update(jobs)
+    .set({ canceledAt: at })
+    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, loser.id), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
+  if (byId) await takeOverAttackers(tx, m, loser, byId, at);
+  await tx.update(armies).set({ status: "done" }).where(and(eq(armies.matchId, m.id), eq(armies.playerId, loser.id), inArray(armies.status, ["outbound", "returning", "fighting"])));
+  await tx.delete(tradeRoutes).where(and(eq(tradeRoutes.matchId, m.id), eq(tradeRoutes.playerId, loser.id)));
+  await tx.update(marketOrders).set({ status: "canceled" }).where(and(eq(marketOrders.matchId, m.id), eq(marketOrders.playerId, loser.id), eq(marketOrders.status, "open")));
+}
+
+/**
+ * The fallen player's attacks on their conqueror are off, and the troops are the conqueror's: those already fighting
+ * join the region they were attacking at once, those still on the road finish the march and join it when they get
+ * there. They keep their arrival time, so nobody appears in a region early.
+ */
+async function takeOverAttackers(tx: Tx, m: MatchRow, loser: { id: string; name: string }, byId: string, at: Date): Promise<void> {
+  const attacks = await tx
+    .select({ army: armies })
+    .from(armies)
+    .innerJoin(matchRegions, and(eq(matchRegions.matchId, armies.matchId), eq(matchRegions.regionId, armies.targetRegionId)))
+    .where(and(eq(armies.matchId, m.id), eq(armies.playerId, loser.id), inArray(armies.status, ["outbound", "fighting"]), inArray(armies.mission, ["raid", "conquer", "airstrike"]), eq(matchRegions.ownerPlayerId, byId)));
+  for (const { army } of attacks) {
+    const there = army.status === "fighting";
+    const arrivesAt = there ? at : army.arrivesAt;
+    await tx.update(armies).set({ playerId: byId, mission: "move", status: "outbound", arrivesAt, settlersStay: true, note: null }).where(eq(armies.id, army.id));
+    await tx.insert(jobs).values({ matchId: m.id, playerId: byId, regionId: army.targetRegionId, kind: "mission", refId: army.id, startsAt: at, endsAt: arrivesAt });
+    const where = regionById(army.targetRegionId)?.name ?? army.targetRegionId;
+    const troops = Object.entries(army.units).filter(([, n]) => n > 0).map(([id, n]) => `${n} ${unitName(id, n)}`).join(", ");
+    await notify(tx, m.id, byId, "battle", `${loser.name}'s attack on ${where} is off: ${troops || "their troops"} changed sides and ${there ? `stay in ${where}` : `will join ${where} when they arrive`}`, { regionId: army.targetRegionId, units: army.units, changedSides: true });
+  }
+}
+
+/**
+ * Knock a player out: their queues and routes stop, their attacks on the conqueror change sides and their other armies
+ * disband where they stand. Their regions go to
  * the conqueror as newly taken land (loyalty starts low, so it wants garrisons), or turn neutral when nobody took the capital.
  */
 export async function eliminatePlayer(tx: Tx, m: MatchRow, playerId: string, at: Date, reason: string, byPlayerId: string | null = null): Promise<void> {
-  const { tradeRoutes, marketOrders, events } = await import("../db/schema.js");
   const [loser] = await tx.select({ name: players.name, capitalRegionId: players.capitalRegionId }).from(players).where(eq(players.id, playerId)).limit(1);
   const [winner] = byPlayerId ? await tx.select({ id: players.id, name: players.name, hidden: players.hidden }).from(players).where(eq(players.id, byPlayerId)).limit(1) : [];
   // The horde is nobody's realm: land it takes goes neutral like any other fall.
@@ -1409,13 +1457,7 @@ export async function eliminatePlayer(tx: Tx, m: MatchRow, playerId: string, at:
     )
     .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.ownerPlayerId, playerId)));
   if (by) await clearMilitaryTargets(tx, m.id, by.id, realm.map((r) => r.regionId));
-  await tx
-    .update(jobs)
-    .set({ cancelledAt: at })
-    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, playerId), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
-  await tx.update(armies).set({ status: "done" }).where(and(eq(armies.matchId, m.id), eq(armies.playerId, playerId), inArray(armies.status, ["outbound", "returning", "fighting"])));
-  await tx.delete(tradeRoutes).where(and(eq(tradeRoutes.matchId, m.id), eq(tradeRoutes.playerId, playerId)));
-  await tx.update(marketOrders).set({ status: "cancelled" }).where(and(eq(marketOrders.matchId, m.id), eq(marketOrders.playerId, playerId), eq(marketOrders.status, "open")));
+  await endOrders(tx, m, { id: playerId, name: loser?.name ?? "A tribe" }, by?.id ?? null, at);
   await tx.insert(events).values({ matchId: m.id, at, kind: "player.eliminated", payload: { playerId, reason, by: by?.id ?? null } });
   await notify(tx, m.id, playerId, "system", `${reason} You can watch the rest of the match and join the next one.`, {});
   if (by) {

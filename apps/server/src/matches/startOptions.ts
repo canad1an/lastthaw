@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { allRegions, balance, distanceKm, regionById, type MapRegion } from "@lastthaw/shared";
 
 /**
- * Regions good enough to start in: not frozen or barren, with some neighbours, and no
+ * Regions good enough to start in: not frozen or barren, with some neighbors, and no
  * further than `balance.match.maxStartLatitude` from the equator. Starts beyond that
  * lost to the ice in every test run; the final ice line is 28°, so 40° leaves a
  * fortnight to move and somewhere to move to.

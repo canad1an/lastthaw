@@ -412,18 +412,18 @@ export const trainBody = z.object({ unitId: z.string(), qty: z.number().int().mi
 export const researchBody = z.object({ techId: z.string() });
 
 /** What a player knows about a region they do not own. */
-export const NOTE_COLOURS = ["red", "amber", "green", "blue", "purple"] as const;
-export type NoteColour = (typeof NOTE_COLOURS)[number];
+export const NOTE_COLORS = ["red", "amber", "green", "blue", "purple"] as const;
+export type NoteColor = (typeof NOTE_COLORS)[number];
 export const regionNoteView = z.object({
   regionId: z.string(),
   text: z.string(),
-  colour: z.enum(NOTE_COLOURS).nullable(),
+  color: z.enum(NOTE_COLORS).nullable(),
   updatedAt: z.string(),
 });
 export type RegionNoteView = z.infer<typeof regionNoteView>;
 export const regionNoteBody = z.object({
   text: z.string().max(500).default(""),
-  colour: z.enum(NOTE_COLOURS).nullable().default(null),
+  color: z.enum(NOTE_COLORS).nullable().default(null),
 });
 export type RegionNoteBody = z.infer<typeof regionNoteBody>;
 
@@ -493,7 +493,7 @@ export const advisorSettings = z.object({
   workers: z.boolean().default(true),
   /** Regions the advisor leaves alone. */
   skipRegions: z.array(z.string()).max(500).default([]),
-  /** How people are moved: not at all, overflow from crowded regions to neighbours, or balanced across the empire. */
+  /** How people are moved: not at all, overflow from crowded regions to neighbors, or balanced across the empire. */
   population: z.enum(["off", "overflow", "balanced"]).default("overflow"),
   // Military: passive defends only; measured defends and takes the marked targets; aggressive also picks its own and raids.
   stance: z.enum(["passive", "measured", "aggressive"]).default("measured"),
@@ -506,7 +506,7 @@ export const advisorSettings = z.object({
   fortify: z.boolean().default(true),
   /** No attack without a fresh sighting or a watchtower view. */
   scoutFirst: z.boolean().default(true),
-  /** Aggressive only: raid rich weak neighbours with spare soldiers. */
+  /** Aggressive only: raid rich weak neighbors with spare soldiers. */
   raids: z.boolean().default(true),
   /** Interior regions holding more than the garrison, with no front to reinforce and no muster there, send the surplus back to work. */
   disbandIdle: z.boolean().default(true),
@@ -757,7 +757,7 @@ export const EVENT_KINDS = [
   "region.updated",
   "player.joined",
   "time.skipped",
-  "match.cancelled",
+  "match.canceled",
   "job.completed",
   "age.advanced",
   "message.new",
@@ -874,7 +874,7 @@ export const marketOrderView = z.object({
   offerAmount: z.number(),
   askResource: tradeResource,
   askAmount: z.number(),
-  /** open, pending (sold, waiting on the buyer's capital to pay), filled or cancelled. */
+  /** open, pending (sold, waiting on the buyer's capital to pay), filled or canceled. */
   status: z.string(),
   createdAt: z.string(),
   /** A purchase of yours waiting on your capital's payment. */

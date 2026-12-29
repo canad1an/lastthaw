@@ -23,9 +23,9 @@ const RESEARCH_ORDER = [
   "mining", "irrigation", "writing", "the_wheel", "wagon_building", "pottery", "herbal_medicine", "road_building", "bronze_weapons", "iron_working",
   "masonry", "crop_rotation", "iron_tools", "mathematics", "iron_weapons", "siegecraft", "drill",
   "engineering", "heavy_plough", "philosophy", "logistics", "civil_service", "steel", "shipbuilding", "chivalry",
-  "three_field_system", "guilds", "wainwrights", "blast_furnace", "plate_armour", "siege_engines", "scholasticism", "industrialisation",
+  "three_field_system", "guilds", "wainwrights", "blast_furnace", "plate_armor", "siege_engines", "scholasticism", "industrialization",
   "steam_power", "railways", "telegraph", "rifling", "vaccination", "electronics",
-  "oral_tradition", "trapping", "basketry", "salt_curing", "shelter_building", "tribal_councils", "copper_smelting", "harness", "calendar", "brick_making", "shield_wall", "sailing", "surveying", "quarrying", "carpentry", "fortification", "coinage", "scouting", "cartography", "navigation", "architecture", "concrete", "literature", "metallurgy", "professional_army", "provincial_administration", "currency", "water_mills", "iron_casting", "crossbows", "gunpowder", "trade_fairs", "banking", "compass", "printing_press", "coal_mining", "steel_mills", "textile_mills", "canning", "public_schools", "railway_signalling", "mass_production", "dynamite", "sanitation", "internal_combustion", "radio", "mass_media", "computers", "assembly_line", "refrigeration", "antibiotics", "aviation", "mechanised_agriculture", "nuclear_power",
+  "oral_tradition", "trapping", "basketry", "salt_curing", "shelter_building", "tribal_councils", "copper_smelting", "harness", "calendar", "brick_making", "shield_wall", "sailing", "surveying", "quarrying", "carpentry", "fortification", "coinage", "scouting", "cartography", "navigation", "architecture", "concrete", "literature", "metallurgy", "professional_army", "provincial_administration", "currency", "water_mills", "iron_casting", "crossbows", "gunpowder", "trade_fairs", "banking", "compass", "printing_press", "coal_mining", "steel_mills", "textile_mills", "canning", "public_schools", "railway_signaling", "mass_production", "dynamite", "sanitation", "internal_combustion", "radio", "mass_media", "computers", "assembly_line", "refrigeration", "antibiotics", "aviation", "mechanised_agriculture", "nuclear_power",
   "electricity", "combined_arms", "radar", "synthetic_fertilizer", "ballistics", "satellites",
 ];
 
@@ -148,7 +148,7 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
   const pendingJobs = await db
     .select({ regionId: jobs.regionId, kind: jobs.kind, refId: jobs.refId, waitingFor: jobs.waitingFor })
     .from(jobs)
-    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
   // Migrant columns at the border: take them in when the food is there and the region has room to spare.
   const waiting = await db.select().from(refugeeOffers).where(and(eq(refugeeOffers.playerId, p.id), isNull(refugeeOffers.decidedAt)));
   for (const offer of waiting) {
@@ -159,7 +159,7 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
     const ok = !crowded && economy.food >= offer.people * balance.events.refugees.foodPerPerson * 1.5;
     await attempt(() => decideRefugees(db, m, p, offer.id, ok));
   }
-  // Diplomacy: answer what is on the table; the hungry demand tribute of a weaker neighbour now and then.
+  // Diplomacy: answer what is on the table; the hungry demand tribute of a weaker neighbor now and then.
   const proposals = await db.select().from(pacts).where(and(eq(pacts.matchId, m.id), eq(pacts.bPlayerId, p.id), eq(pacts.status, "proposed")));
   for (const pr of proposals) {
     if (pr.kind === "tribute") {
@@ -260,7 +260,7 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
   }
 
   // The world's offers (medium and hard): mercenaries when an attack is coming or the iron is idle, a scouting
-  // party into the unknown, peace with a stronger neighbour, and the last stand when the ice is a day from the capital.
+  // party into the unknown, peace with a stronger neighbor, and the last stand when the ice is a day from the capital.
   if (difficulty !== "easy") {
     const capital = owned.find((r) => r.regionId === p.capitalRegionId);
     if (capital && rng() < 0.5) {
@@ -488,7 +488,7 @@ export async function runAiPlayer(db: Db, m: MatchRow, p: PlayerRow, now: Date, 
   // purchase already leaves the capital a cushion of wood.
   await buyOre(ctx, owned, matchDay, oreReserve);
 
-  // Aggression: raid or conquer a weak neighbour. Hard tribes get hungrier when they fall behind.
+  // Aggression: raid or conquer a weak neighbor. Hard tribes get hungrier when they fall behind.
   const raidChance = (balance.ai.raidChance[temperament] ?? 0.15) * tier.aggression * behind * persona.aggression;
   const conquerChance = (balance.ai.conquerChance[temperament] ?? 0.2) * tier.aggression * behind * persona.aggression;
   const inFlight = await db

@@ -152,7 +152,7 @@ function describeRound(aLoss: Record<string, number>, dLoss: Record<string, numb
 
 /** One side of the field: its strength bar and what helps it, and a bar for every kind of unit it brought. */
 function Side({ label, name, units, start, now, total, strength, strengthLabel, tone, chips }: { label: string; name: string; units: Record<string, number>; start: Record<string, number>; now: number; total: number; strength: number; strengthLabel: string; tone: "rose" | "sky"; chips: string[] }) {
-  const colour = tone === "rose" ? "bg-rose-500" : "bg-sky-500";
+  const color = tone === "rose" ? "bg-rose-500" : "bg-sky-500";
   const types = Object.entries(start)
     .filter(([, n]) => n > 0)
     .sort((x, y) => (unitById.get(y[0])?.attack ?? 0) + (unitById.get(y[0])?.defense ?? 0) - (unitById.get(x[0])?.attack ?? 0) - (unitById.get(x[0])?.defense ?? 0));
@@ -167,7 +167,7 @@ function Side({ label, name, units, start, now, total, strength, strengthLabel, 
         </span>
       </div>
       <div className="mt-1 h-2 w-full overflow-hidden rounded bg-slate-800">
-        <div className={`h-full ${colour} transition-all duration-700`} style={{ width: `${total ? (now / total) * 100 : 0}%` }} />
+        <div className={`h-full ${color} transition-all duration-700`} style={{ width: `${total ? (now / total) * 100 : 0}%` }} />
       </div>
       <p className="mt-1 text-[11px] text-slate-400">
         {strengthLabel} {Math.round(strength).toLocaleString("en-US")}
@@ -183,7 +183,7 @@ function Side({ label, name, units, start, now, total, strength, strengthLabel, 
                 {n - alive > 0 ? <span className="text-slate-500"> · {n - alive} fallen</span> : null}
               </span>
               <span className="h-1 overflow-hidden rounded bg-slate-800">
-                <span className={`block h-full ${colour} transition-all duration-700`} style={{ width: `${(alive / n) * 100}%` }} />
+                <span className={`block h-full ${color} transition-all duration-700`} style={{ width: `${(alive / n) * 100}%` }} />
               </span>
             </li>
           );

@@ -12,7 +12,7 @@ test("replay of a Pangaea match waits for its map", async ({ page }) => {
     await route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({
-        match: { id: "00000000-0000-4000-8000-000000000001", name: "Grey Snowfall", status: "finished", speed: 1, finishedAt: "2026-10-31T00:00:00.000Z", winnerPlayerId: null, map: "pangaea" },
+        match: { id: "00000000-0000-4000-8000-000000000001", name: "Gray Snowfall", status: "finished", speed: 1, finishedAt: "2026-10-31T00:00:00.000Z", winnerPlayerId: null, map: "pangaea" },
         players: [{ id: "p1", name: "Ironvale", isAi: true }],
         frames: [
           { day: 0, changes: {} },
@@ -32,9 +32,9 @@ test("replay of a Pangaea match waits for its map", async ({ page }) => {
   page.on("response", (r) => {
     if (r.url().includes("/map/pangaea/world.json") && r.ok()) mapFetched = true;
   });
-  await page.goto("/match/grey-snowfall/replay");
+  await page.goto("/match/gray-snowfall/replay");
   // The match is known, its map is still on its way: the loading line, not a crash.
-  await expect(page.getByText("Grey Snowfall", { exact: true })).toBeVisible();
+  await expect(page.getByText("Gray Snowfall", { exact: true })).toBeVisible();
   await expect(page.getByText("Loading the map...")).toBeVisible();
   await expect(page.getByText("Loading the map...")).toHaveCount(0);
   expect(mapFetched).toBe(true);

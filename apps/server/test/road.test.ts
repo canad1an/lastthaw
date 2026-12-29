@@ -77,7 +77,7 @@ describe("on the road", () => {
     await runDueJobs(db, publisher, logger);
     expect((await region(B)).units).toMatchObject({ warrior: 10 });
     expect((await army(out.id)).status).toBe("done");
-    expect((await db.select().from(jobs).where(and(eq(jobs.refId, out.id), sql`${jobs.completedAt} is null and ${jobs.cancelledAt} is null`))).length).toBe(0);
+    expect((await db.select().from(jobs).where(and(eq(jobs.refId, out.id), sql`${jobs.completedAt} is null and ${jobs.canceledAt} is null`))).length).toBe(0);
   });
 
   it("recalling a redirected group takes the real road home, however lately it turned", async () => {

@@ -1,6 +1,6 @@
 /**
  * Theo, the Chancellor. Every pass he fills the research queue toward the goal you set (the next age, hauling, walls
- * or the sea), in prerequisite order, honouring the day gates; then he works the market: stock near its cap is listed
+ * or the sea), in prerequisite order, honoring the day gates; then he works the market: stock near its cap is listed
  * at the fair price for what the empire owes or lacks, stale listings are withdrawn, and what waiting builds, training
  * and the next research owe is bought from the cheapest open offer that is not too far above fair, into the capital.
  */
@@ -86,7 +86,7 @@ export async function chancellorPass(db: Db, m: MatchRow, p: PlayerRow, a: Advis
   const pending = await db
     .select({ kind: jobs.kind, refId: jobs.refId, regionId: jobs.regionId, waitingFor: jobs.waitingFor })
     .from(jobs)
-    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
 
   // What the empire owes: every waiting build and training order, less what the materials routes hold and the convoys carry.
   const owed: Record<string, number> = {};
@@ -157,7 +157,7 @@ export async function chancellorPass(db: Db, m: MatchRow, p: PlayerRow, a: Advis
         if (now.getTime() - o.createdAt.getTime() < c.staleHours * hourMs) continue;
         const err = await attempt(() => cancelMarketOrder(db, m, p, o.id));
         if (!err) {
-          o.status = "cancelled";
+          o.status = "canceled";
           suggestions.push({ regionId: o.regionId, text: `Withdrew the listing of ${o.offerAmount} ${o.offerResource} for ${o.askAmount} ${o.askResource} from ${name(o.regionId)}: ${c.staleHours} hours without a buyer.` });
         }
       }

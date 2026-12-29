@@ -31,23 +31,23 @@ export interface WorldMapProps {
   focus?: string | null;
   /** Draw the shaded-relief terrain under the regions (tools/mapgen/src/relief.py); region fills then tint it. */
   relief?: boolean;
-  /** Centre on this region and flash its outline for a moment; the counter lets the same region be flown to twice. */
+  /** Center on this region and flash its outline for a moment; the counter lets the same region be flown to twice. */
   flyTo?: { id: string; n: number } | null;
   className?: string;
   /** Ice: current edge latitude, and whether to shade the forecast (day each region freezes). */
   ice?: { latitude: number; forecast: boolean; day: number };
   /** Region ids to mark with a flag (the player's capital). */
   flags?: string[];
-  /** Regions with a harbour, drawn on the shore on the water side, with what the card under the pointer shows. */
+  /** Regions with a harbor, drawn on the shore on the water side, with what the card under the pointer shows. */
   harbors?: Array<{ regionId: string; buildings: Record<string, number>; units: Record<string, number> }>;
   /** Region ids drawn with an "unclaimed" dashed outline. */
   dashed?: string[];
   /** Armies to draw as moving markers. */
   armies?: ArmyMarker[];
-  /** Road, rail or highway links to draw between adjacent regions: [a, b, colour, kind]. */
+  /** Road, rail or highway links to draw between adjacent regions: [a, b, color, kind]. */
   roads?: Array<[string, string, string, "road" | "rail" | "highway"]>;
-  /** Overlay badges (View menu): small glyph markers at region centres; a pulsing one is clickable when it carries an action. */
-  badges?: Array<{ regionId: string; colour: string; glyph: string; label: string; pulse?: boolean; battleId?: string }>;
+  /** Overlay badges (View menu): small glyph markers at region centers; a pulsing one is clickable when it carries an action. */
+  badges?: Array<{ regionId: string; color: string; glyph: string; label: string; pulse?: boolean; battleId?: string }>;
   onBadgeClick?: (badge: { regionId: string; battleId?: string }) => void;
   /** Regions in a blizzard right now: drawn with a white hatch. */
   storms?: string[];
@@ -124,7 +124,7 @@ const MAX_K = 28;
 export function WorldMap({ paint, selected, onSelect, focus, relief = false, flyTo, className = "", ice, flags = [], harbors = [], dashed = [], armies = [], roads = [], badges = [], storms = [], thaws = [], wonders = [], onBadgeClick }: WorldMapProps) {
   const [hoverArmy, setHoverArmy] = useState<string | null>(null);
   const [hoverHarbor, setHoverHarbor] = useState<string | null>(null);
-  // Where each region meets the sea (harbour points) and the relief tiles, for the map in play.
+  // Where each region meets the sea (harbor points) and the relief tiles, for the map in play.
   const { coast: COAST, relief: reliefDir } = mapAssets();
   const [routeArmy, setRouteArmy] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -183,7 +183,7 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
     setView(clampView({ k, x: W / 2 - r.x * k, y: H / 2 - r.y * k }));
   }, [focus, clampView, W, H]);
 
-  // A message's Open region: centre the map on it (zooming in if the view is wide) and flash the outline so the eye lands on it.
+  // A message's Open region: center the map on it (zooming in if the view is wide) and flash the outline so the eye lands on it.
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
     if (!flyTo) return;
@@ -326,7 +326,7 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
               </g>
             );
           })}
-          {roads.map(([a, b, colour, kind]) => {
+          {roads.map(([a, b, color, kind]) => {
             const ra = regionById(a);
             const rb = regionById(b);
             if (!ra || !rb) return null;
@@ -336,7 +336,7 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
                 {kind === "road" && <line x1={ra.x} y1={ra.y} x2={rb.x} y2={rb.y} stroke="#0f172a" strokeWidth={w * 1.9} strokeLinecap="round" opacity={0.7} />}
                 {kind === "highway" ? (
                   // A divided highway, nothing like the dashed road or the track: a dark asphalt band edged in white,
-                  // an amber centre line, and a dashed white lane line in each carriageway.
+                  // an amber center line, and a dashed white lane line in each roadway.
                   (() => {
                     const len = Math.hypot(rb.x - ra.x, rb.y - ra.y) || 1;
                     const nx = -(rb.y - ra.y) / len, ny = (rb.x - ra.x) / len;
@@ -374,7 +374,7 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
                     );
                   })()
                 ) : (
-                  <line x1={ra.x} y1={ra.y} x2={rb.x} y2={rb.y} stroke={colour} strokeWidth={w} strokeLinecap="round" strokeDasharray={`${w * 3} ${w * 1.5}`} />
+                  <line x1={ra.x} y1={ra.y} x2={rb.x} y2={rb.y} stroke={color} strokeWidth={w} strokeLinecap="round" strokeDasharray={`${w * 3} ${w * 1.5}`} />
                 )}
               </g>
             );
@@ -382,8 +382,8 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
           {badges.map((b, i) => {
             const r = regionById(b.regionId);
             if (!r) return null;
-            // Fan several badges on one region around its centre so each stays visible.
-            // A battle's crossed swords sit large on the region's centre; the rest fan out beside it.
+            // Fan several badges on one region around its center so each stays visible.
+            // A battle's crossed swords sit large on the region's center; the rest fan out beside it.
             const battle = !!b.battleId;
             const k = badges.slice(0, i).filter((x) => x.regionId === b.regionId && !x.battleId).length;
             const s = (unitsPerPx / view.k) * BADGE_SCALE * (battle ? BATTLE_BADGE_SCALE : 1);
@@ -401,8 +401,8 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
                 }}
               >
                 <title>{b.label}</title>
-                {b.pulse && <circle cx={dx} cy={battle ? 0 : -9} r={8} fill="none" stroke={b.colour} strokeWidth={1.5} className="animate-ping" />}
-                <circle cx={dx} cy={battle ? 0 : -9} r={b.pulse ? 7 : 5.5} fill={b.colour} stroke="#0b1a2b" strokeWidth={battle ? 0.6 : 1.2} />
+                {b.pulse && <circle cx={dx} cy={battle ? 0 : -9} r={8} fill="none" stroke={b.color} strokeWidth={1.5} className="animate-ping" />}
+                <circle cx={dx} cy={battle ? 0 : -9} r={b.pulse ? 7 : 5.5} fill={b.color} stroke="#0b1a2b" strokeWidth={battle ? 0.6 : 1.2} />
                 <text x={dx} y={battle ? 0 : -9} textAnchor="middle" dominantBaseline="central" fontSize={7} fontWeight={700} fill="#0b1a2b">
                   {b.glyph}
                 </text>
@@ -429,7 +429,7 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
             const p = COAST[id];
             if (!p) return null;
             const s = unitsPerPx / view.k;
-            // The harbour sits on the shore, nudged a little toward the water, with its picture when one is there and a drawn quay beneath it.
+            // The harbor sits on the shore, nudged a little toward the water, with its picture when one is there and a drawn quay beneath it.
             const dx = Math.cos((p.a * Math.PI) / 180) * 4;
             const dy = Math.sin((p.a * Math.PI) / 180) * 4;
             return (
@@ -556,7 +556,7 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
           })}
         </g>
       </g>
-      {/* A harbour under the pointer: its level, the defences of the region, and the ships moored there. */}
+      {/* A harbor under the pointer: its level, the defenses of the region, and the ships moored there. */}
       {hoverHarbor && (() => {
         const h = harbors.find((x) => x.regionId === hoverHarbor);
         const p = COAST[hoverHarbor];
@@ -565,7 +565,7 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
         const sy = ((p.y * view.k + view.y) / MAP_H) * 100;
         const level = h.buildings.harbor ?? 0;
         const wall = wallOf(h.buildings);
-        const defences = Object.entries(h.buildings)
+        const defenses = Object.entries(h.buildings)
           .filter(([id, lvl]) => lvl >= 1 && buildingById.get(id)?.category === "defense")
           .map(([id, lvl]) => buildingById.get(id)?.levelNames?.[lvl] ?? `${buildingById.get(id)?.name ?? id}${(buildingById.get(id)?.maxLevel ?? 1) > 1 ? ` lvl ${lvl}` : ""}`);
         const ships = Object.fromEntries(Object.entries(h.units).filter(([id, n]) => n > 0 && unitById.get(id)?.naval));
@@ -578,7 +578,7 @@ export function WorldMap({ paint, selected, onSelect, focus, relief = false, fly
                 Harbor level {level}
                 {wall ? ` · behind ${buildingById.get(wall)?.name ?? wall}` : " · no walls"}
               </p>
-              {defences.length > 0 && <p className="text-slate-400">Defenses: {defences.join(", ")}</p>}
+              {defenses.length > 0 && <p className="text-slate-400">Defenses: {defenses.join(", ")}</p>}
               {anyShip ? <UnitChips units={ships} size="h-10 w-10" /> : <p className="text-slate-500">No ships moored here.</p>}
               <p className="text-slate-500">Ships here serve this harbor's sea routes; spare ones are called to other harbors on a lane.</p>
             </div>
@@ -753,7 +753,7 @@ const Regions = memo(function Regions({ paint, selected, strokeWidth }: { paint:
           </path>
         );
       })}
-      {/* Walls are drawn after every region so no neighbour's border paints over them: a dark halo, the wall line, and a tower badge with the wall's name. */}
+      {/* Walls are drawn after every region so no neighbor's border paints over them: a dark halo, the wall line, and a tower badge with the wall's name. */}
       {regions.map((r) => {
         const p = paint(r);
         if (!p.strokeScale) return null;

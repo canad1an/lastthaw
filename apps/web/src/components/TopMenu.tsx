@@ -390,7 +390,7 @@ export function MenuPanelBody({
             {OVERLAYS.map((o) => (
               <label key={o.id} className="flex cursor-pointer items-start gap-2 rounded px-1 py-1 hover:bg-slate-900">
                 <input type="checkbox" checked={overlays.has(o.id)} onChange={() => onToggleOverlay(o.id)} className="mt-0.5 accent-sky-400" />
-                <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-slate-950" style={{ background: o.colour }}>
+                <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-slate-950" style={{ background: o.color }}>
                   {o.glyph}
                 </span>
                 <span>
@@ -449,7 +449,7 @@ export function MenuPanelBody({
   );
 }
 
-/** Every menu opens as a centred overlay on top of the map: wide enough for tables and the tech tree, scrollable, closed by the X, Escape or a click outside. */
+/** Every menu opens as a centered overlay on top of the map: wide enough for tables and the tech tree, scrollable, closed by the X, Escape or a click outside. */
 function Dropdown({ children, onClose, title, tabs }: { children: ReactNode; onClose: () => void; title?: string; tabs?: ReactNode }) {
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center bg-slate-950/70 p-0 pt-11 backdrop-blur-sm sm:p-6 sm:pt-14" onClick={onClose}>
@@ -472,7 +472,7 @@ function Dropdown({ children, onClose, title, tabs }: { children: ReactNode; onC
   );
 }
 
-/** The age's emblem and name in its colour: the one thing on the bar that changes as the match goes on. */
+/** The age's emblem and name in its color: the one thing on the bar that changes as the match goes on. */
 export function AgeChip({ age, compact }: { age: number; compact?: boolean }) {
   const t = ageTheme(age);
   return (

@@ -28,7 +28,7 @@ export async function cancelPendingJob(tx: Tx, m: MatchRow, p: PlayerRow, jobId:
       const now = matchNow(m);
       const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId)).for("update");
       if (!job || job.matchId !== matchId || job.playerId !== p.id) throw httpError(404, "job not found");
-      if (job.completedAt || job.cancelledAt) throw httpError(409, "job already finished");
+      if (job.completedAt || job.canceledAt) throw httpError(409, "job already finished");
       if (!["build", "train", "research"].includes(job.kind)) throw httpError(400, "cannot cancel that");
       const payload = job.payload as { cost?: Cost; paid?: Record<string, number> };
       const cost = (payload.paid ?? payload.cost ?? {}) as Cost;
@@ -73,7 +73,7 @@ export async function cancelPendingJob(tx: Tx, m: MatchRow, p: PlayerRow, jobId:
       const goods = Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, (v ?? 0) * factor]));
       const given = await refundGoods(tx, m, p.id, [job.regionId, p.capitalRegionId], goods, now);
       for (const g of given.values()) await recordSpend(tx, m, p.id, job.kind === "train" ? "military" : job.kind === "research" ? "research" : "build", g, -1);
-      await tx.update(jobs).set({ cancelledAt: now }).where(eq(jobs.id, jobId));
+      await tx.update(jobs).set({ canceledAt: now }).where(eq(jobs.id, jobId));
       {
         // Pull later jobs in the same queue (region, or the player's research queue) forward.
         const queue = job.regionId
@@ -81,7 +81,7 @@ export async function cancelPendingJob(tx: Tx, m: MatchRow, p: PlayerRow, jobId:
           : await tx
               .select()
               .from(jobs)
-              .where(and(eq(jobs.playerId, p.id), eq(jobs.kind, "research"), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+              .where(and(eq(jobs.playerId, p.id), eq(jobs.kind, "research"), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
         const later = job.waitingFor ? [] : queue.filter((j) => j.id !== job.id && !j.waitingFor && j.startsAt.getTime() >= job.endsAt.getTime());
         const shift = job.endsAt.getTime() - Math.max(job.startsAt.getTime(), now.getTime());
         for (const l of later) {
@@ -94,7 +94,7 @@ export async function cancelPendingJob(tx: Tx, m: MatchRow, p: PlayerRow, jobId:
 }
 
 /**
- * A clean slate for the builder: every queued build is cancelled and refunded, every materials route is dropped with
+ * A clean slate for the builder: every queued build is canceled and refunded, every materials route is dropped with
  * its set-aside goods back on the shelf, and, when asked, the player's own trade routes go too. Training and research
  * are left alone. Returns what was cleared.
  */
@@ -102,7 +102,7 @@ export async function cleanSlate(tx: Tx, m: MatchRow, p: PlayerRow, ownRoutes: b
   const pending = await tx
     .select({ id: jobs.id })
     .from(jobs)
-    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), eq(jobs.kind, "build"), isNull(jobs.completedAt), isNull(jobs.cancelledAt)))
+    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), eq(jobs.kind, "build"), isNull(jobs.completedAt), isNull(jobs.canceledAt)))
     .orderBy(desc(jobs.startsAt), desc(jobs.id));
   for (const j of pending) await cancelPendingJob(tx, m, p, j.id);
   const mine = await tx.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.ownerPlayerId, p.id))).orderBy(asc(matchRegions.regionId));

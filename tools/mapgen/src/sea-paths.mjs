@@ -1,7 +1,7 @@
 /**
  * Lanes that follow the water.
  *
- * The map is rasterised into land and sea (sea is anywhere no region's outline covers). For every sea lane the shortest
+ * The map is rasterized into land and sea (sea is anywhere no region's outline covers). For every sea lane the shortest
  * water path between the two regions' shores is found on that grid; a lane whose water path is far longer than the
  * straight line (a "lane" that really marches across a continent) or that has no water path at all is dropped. The seas
  * are then joined: from each separate piece, the nearest shore of another piece by water becomes a new lane, until the
@@ -62,7 +62,7 @@ const byId = new Map(world.regions.map((r) => [r.id, r]));
 const W = Math.round(world.width * SCALE);
 const H = Math.round(world.height * SCALE);
 
-// ---- Rasterise: owner[cell] = region index + 1, or 0 for sea.
+// ---- Rasterize: owner[cell] = region index + 1, or 0 for sea.
 function rings(d) {
   const out = [];
   let ring = [];
@@ -128,7 +128,7 @@ for (const [, a, b] of MAP === "earth" ? STRAITS : []) {
   }
 }
 const regionIndex = new Map(world.regions.map((r, i) => [r.id, i + 1]));
-// Shore cells of a region: its land cells with a sea cell beside them (8 neighbours, x wrapping at the map's edge).
+// Shore cells of a region: its land cells with a sea cell beside them (8 neighbors, x wrapping at the map's edge).
 const shoreOf = new Map();
 const nbr = (c) => {
   const x = c % W, y = (c - x) / W;
@@ -198,7 +198,7 @@ const km = (a, b) => {
   return 2 * 6371 * Math.asin(Math.sqrt(Math.sin(rad(B.lat - A.lat) / 2) ** 2 + Math.cos(rad(A.lat)) * Math.cos(rad(B.lat)) * Math.sin(rad(B.lon - A.lon) / 2) ** 2));
 };
 const cellKm = (c) => {
-  // Kilometres per cell at this latitude: the map is equirectangular.
+  // Kilometers per cell at this latitude: the map is equirectangular.
   const y = Math.floor(c / W);
   const lat = 90 - (y / H) * 180;
   return (40075 / W) * Math.cos(rad(lat));
@@ -335,7 +335,7 @@ while (n > 1 && guard++ < 50) {
 // ---- Ocean crossings. Lanes so far follow coasts and straits, so a sea joined only round its rim (the Atlantic, by the
 // Arctic chain) has no lane across it, and a fleet from West Africa to Brazil sails by Iceland. Every pair of coasts
 // within CROSS_KM of open water whose lanes make the trip more than CROSS_DETOUR times longer gets a direct lane,
-// shortest gaps first, re-checking after each one so a single crossing serves its neighbours too.
+// shortest gaps first, re-checking after each one so a single crossing serves its neighbors too.
 function reachByWater(fromId) {
   const me = regionIndex.get(fromId);
   dist.fill(-1);
@@ -436,7 +436,7 @@ console.log("rejected (not open sea): " + rejected.join("; "));
 // coasts with a clear straight line over the sea between their shores (water all the way on the grid, not through a
 // closed isthmus, not threading a hairline between outlines) gets a lane of its own when the lanes already there make
 // the trip more than DIRECT_DETOUR times the crow's flight. Shortest first, re-checked after each, so one direct lane
-// serves its neighbours. Lines across the map's east-west edge are left to the lanes (the drawing does not wrap).
+// serves its neighbors. Lines across the map's east-west edge are left to the lanes (the drawing does not wrap).
 // Every lane's drawn water path is then pulled straight wherever the water allows, so no ship zigzags in open sea.
 const DIRECT_DETOUR = 1.05;
 const ANCHORS = 48;

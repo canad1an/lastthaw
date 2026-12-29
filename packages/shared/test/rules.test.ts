@@ -82,7 +82,7 @@ describe("costs and timers", () => {
 
 describe("travel", () => {
   const start = allRegions().find((r) => r.neighbors.length >= 2)!;
-  it("routes to a neighbour in one leg and to itself in none", () => {
+  it("routes to a neighbor in one leg and to itself in none", () => {
     const next = start.neighbors[0]!;
     const r = findRoute(start.id, next, false)!;
     expect(r.path).toEqual([start.id, next]);
@@ -112,10 +112,10 @@ describe("travel", () => {
     expect(capitalMover(["wagon_building"])).toEqual({ wagon: 1 });
     expect(capitalMover(["wagon_building", "wainwrights"])).toEqual({ freight_wagon: 1 });
     expect(capitalMover(["wagon_building", "wainwrights", "railways"])).toEqual({ train: 1 });
-    expect(capitalMover(["wagon_building", "wainwrights", "railways", "internal_combustion", "shipbuilding"])).toEqual({ lorry: 1 });
+    expect(capitalMover(["wagon_building", "wainwrights", "railways", "internal_combustion", "shipbuilding"])).toEqual({ truck: 1 });
     expect(capitalSpeed([])).toBe(unitById.get("caravan")!.speed);
-    // Compass, Railway signalling and Internal combustion: +45% on a truck's 30.
-    expect(capitalSpeed(["internal_combustion", "compass", "railway_signalling"])).toBeCloseTo(30 * 1.45);
+    // Compass, Railway signaling and Internal combustion: +45% on a truck's 30.
+    expect(capitalSpeed(["internal_combustion", "compass", "railway_signaling"])).toBeCloseTo(30 * 1.45);
     // A train-paced move runs at full speed on track and at its off-track pace elsewhere.
     expect(paceFor(capitalMover(["railways"]))).toBeDefined();
   });
@@ -281,7 +281,7 @@ describe("legs of a march", () => {
 
 describe("moving groups are named by their best hauler", () => {
   it("trucks, trains, freight wagons, wagons, caravans", () => {
-    expect(missionLabel("transport", { lorry: 1, wagon: 2 })).toBe("Trucks");
+    expect(missionLabel("transport", { truck: 1, wagon: 2 })).toBe("Trucks");
     expect(missionLabel("transport", { train: 1 })).toBe("Trains");
     expect(missionLabel("transport", { freight_wagon: 3 })).toBe("Freight wagons");
     expect(missionLabel("transport", { wagon: 3 })).toBe("Wagons");
@@ -348,7 +348,7 @@ describe("voyages", () => {
     const way = nextHopTo("so-somalia", "in-tamil-nadu", (id) => ours.has(id), true);
     expect(way?.bySea, JSON.stringify(way)).toBe(true);
     // From North Africa the cheapest way with the sea allowed crosses twice (the Mediterranean, then the Red Sea to
-    // India); the one-crossing way is still found: overland to a harbour of ours on the Red Sea, then by ship.
+    // India); the one-crossing way is still found: overland to a harbor of ours on the Red Sea, then by ship.
     const north = new Set([...ours, "tn-tunisia", "sd-red-sea"]);
     const fromTunisia = nextHopTo("tn-tunisia", "in-tamil-nadu", (id) => north.has(id), true);
     expect(fromTunisia, JSON.stringify(fromTunisia)).toMatchObject({ relay: true, bySea: false });
@@ -377,12 +377,12 @@ describe("voyages", () => {
     expect(voyage.usesSea).toBe(true);
     for (let i = 1; i < voyage.path.length; i++) expect(regionById(voyage.path[i - 1]!)!.seaRoutes).toContain(voyage.path[i]);
     expect(seaPath("kr-south-korea", "jp-japan")).not.toBeNull();
-    // A chain of lanes is one voyage for the goods: the hand-over is at the near harbour, the hop its far end.
+    // A chain of lanes is one voyage for the goods: the hand-over is at the near harbor, the hop its far end.
     const hop = nextHopTo(found!.a, found!.b);
     expect(hop).not.toBeNull();
     // Open water between them: Gabon to Pernambuco is one straight crossing, not a landing at Paraiba and a walk.
     expect(nextHopTo("ga-gabon", "br-pernambuco")).toEqual({ hop: "br-pernambuco", relay: false, bySea: true });
-    // A voyage that would land at a harbour nobody friendly holds sails on to a coastal destination, or finds no way.
+    // A voyage that would land at a harbor nobody friendly holds sails on to a coastal destination, or finds no way.
     let relayed: { x: string; y: string; h: { hop: string; relay: boolean } } | null = null;
     const coasts = allRegions().filter((r) => r.coastal);
     search: for (const x of coasts.slice(0, 40))
@@ -430,18 +430,18 @@ import { carriersOf, isAirlift, isTroopCarrier, ridersOf, seatsOf } from "../src
 
 describe("riding", () => {
   it("soldiers who all have a seat go at the carriers' pace; one too many and the column marches", () => {
-    const truck = unitById.get("lorry")!;
+    const truck = unitById.get("truck")!;
     const warrior = unitById.get("warrior")!;
     expect(truck.seats).toBe(20);
-    expect(seatsOf({ lorry: 2, train: 1 })).toBe(140);
-    expect(ridersOf({ lorry: 2, warrior: 5, settler: 3, caravan: 4, galley: 1 })).toBe(8);
-    expect(armySpeed({ lorry: 1, warrior: 20 })).toBe(truck.speed);
-    expect(armySpeed({ lorry: 1, warrior: 21 })).toBe(warrior.speed);
+    expect(seatsOf({ truck: 2, train: 1 })).toBe(140);
+    expect(ridersOf({ truck: 2, warrior: 5, settler: 3, caravan: 4, galley: 1 })).toBe(8);
+    expect(armySpeed({ truck: 1, warrior: 20 })).toBe(truck.speed);
+    expect(armySpeed({ truck: 1, warrior: 21 })).toBe(warrior.speed);
     // A caravan along holds the riders back to its pace.
-    expect(armySpeed({ lorry: 1, caravan: 1, warrior: 5 })).toBe(unitById.get("caravan")!.speed);
-    expect(carriersOf({ lorry: 1 })).toBeNull();
+    expect(armySpeed({ truck: 1, caravan: 1, warrior: 5 })).toBe(unitById.get("caravan")!.speed);
+    expect(carriersOf({ truck: 1 })).toBeNull();
     // Only land haulers with seats take an attack along.
-    expect(["train", "lorry", "caravan", "wagon", "freight_wagon", "transport_plane", "cog", "rifleman"].filter(isTroopCarrier)).toEqual(["train", "lorry"]);
+    expect(["train", "truck", "caravan", "wagon", "freight_wagon", "transport_plane", "cog", "rifleman"].filter(isTroopCarrier)).toEqual(["train", "truck"]);
     // Soldiers aboard a train go at freight-wagon pace off the track, as the train does.
     expect(paceFor({ train: 1, warrior: 50 })?.(false)).toBeGreaterThan(1);
     expect(paceFor({ train: 1, warrior: 101 })).toBeUndefined();
@@ -452,7 +452,7 @@ describe("riding", () => {
     expect(isAirGroup({ transport_plane: 1, warrior: 30 })).toBe(true);
     expect(armySpeed({ transport_plane: 1, warrior: 30 })).toBe(unitById.get("transport_plane")!.speed);
     expect(isAirGroup({ transport_plane: 1, warrior: 31 })).toBe(false);
-    expect(isAirlift({ transport_plane: 1, lorry: 1, warrior: 5 })).toBe(false);
+    expect(isAirlift({ transport_plane: 1, truck: 1, warrior: 5 })).toBe(false);
     expect(isAirlift({ transport_plane: 1 })).toBe(false);
     expect(isAirGroup({ transport_plane: 1 })).toBe(true);
   });

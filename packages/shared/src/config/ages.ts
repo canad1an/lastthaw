@@ -65,13 +65,13 @@ export const BUILDING_CATEGORIES: ReadonlyArray<{ id: BuildingCategory; name: st
 
 export interface BuildingDef {
   category: BuildingCategory;
-  /** Cost is per adjacent region: one build connects the region to all of its neighbours. */
+  /** Cost is per adjacent region: one build connects the region to all of its neighbors. */
   perNeighbor?: boolean;
   /** Needs this building in the region first (a Waystation needs Roads). */
   requiresBuilding?: string;
   /** A level that needs a tech of its own. */
   levelRequires?: Record<number, string>;
-  /** A level priced on its own base cost (still scaled by neighbours and the match day) instead of the level curve. */
+  /** A level priced on its own base cost (still scaled by neighbors and the match day) instead of the level curve. */
   levelCost?: Record<number, Cost>;
   /** A level's own base build time, in seconds, instead of the level curve. */
   levelSeconds?: Record<number, number>;
@@ -270,7 +270,7 @@ export const UNITS: readonly UnitDef[] = [
   { id: "galley", name: "Galley", age: 2, description: "Oared warship. Escorts crossings and sinks what it meets on its lane.", attack: 20, defense: 15, speed: 12, carry: 400, cost: { wood: 400, food: 100 }, baseSeconds: 420, requires: "shipbuilding", naval: true, needsBuilding: "harbor" },
   // Medieval
   { id: "train", name: "Train", age: 5, description: "Iron rails and steam: carries eight caravans' worth on a trip that stays on track (between two regions with Roads), and runs three times as fast as a caravan there. A trip that leaves the track anywhere goes as a freight wagon off it and is loaded as one, carrying half. Convoys take whichever way is quickest, a longer one along the track if it is. Seats 100 soldiers or settlers: sent with them on a move, reinforcement, raid or conquest, they ride at its pace. It stays out of the fight.", attack: 0, defense: 1, speed: 24, seats: 100, offRailSpeed: 16, offRailCarry: 2000, carry: 4000, cost: { wood: 400, iron: 30 }, baseSeconds: 900, requires: "railways", civilian: true, hauler: true },
-  { id: "lorry", name: "Truck", age: 6, description: "An engine on every road and diesel on every rail: carries 5,000 and outruns a train. Seats 20 soldiers or settlers: sent with them on a move, reinforcement, raid or conquest, they ride at its pace. It stays out of the fight. Needs Internal combustion.", attack: 0, defense: 1, speed: 30, seats: 20, carry: 5000, cost: { wood: 500, iron: 60 }, baseSeconds: 900, requires: "internal_combustion", civilian: true, hauler: true },
+  { id: "truck", name: "Truck", age: 6, description: "An engine on every road and diesel on every rail: carries 5,000 and outruns a train. Seats 20 soldiers or settlers: sent with them on a move, reinforcement, raid or conquest, they ride at its pace. It stays out of the fight. Needs Internal combustion.", attack: 0, defense: 1, speed: 30, seats: 20, carry: 5000, cost: { wood: 500, iron: 60 }, baseSeconds: 900, requires: "internal_combustion", civilian: true, hauler: true },
   { id: "knight", name: "Knight", age: 4, description: "The finest heavy cavalry.", attack: 32, defense: 22, speed: 12, carry: 70, cost: { food: 250, iron: 20, horses: 1 }, baseSeconds: 600, requires: "chivalry", needsResource: "horses" },
   { id: "longbowman", name: "Longbowman", age: 4, description: "Deadly at range.", attack: 24, defense: 10, speed: 6, carry: 30, cost: { food: 120, wood: 80 }, baseSeconds: 420, requires: "chivalry" },
   { id: "trebuchet", drawn: true, name: "Trebuchet", age: 4, description: "Nothing stands against it for long.", attack: 45, defense: 5, speed: 2, carry: 0, cost: { wood: 700, iron: 30 }, baseSeconds: 900, requires: "siege_engines", breach: 3 },
@@ -363,7 +363,7 @@ export const TECHS: readonly TechDef[] = [
   { id: "water_mills", name: "Water mills", age: 4, description: "Rivers drive the saws and hammers.", cost: {wood: 20000, stone: 15000}, baseSeconds: 7200, requires: ["engineering"], effect: {yield: {wood: 0.1, stone: 0.1}} },
   { id: "blast_furnace", name: "Blast furnace", age: 4, description: "Far more metal from every mine.", cost: {stone: 30000, iron: 300}, baseSeconds: 8640, requires: ["metallurgy"], effect: {extract: 0.5} },
   { id: "iron_casting", name: "Iron casting", age: 4, description: "Cast iron by the ton: rails, pipes and gun barrels.", cost: {stone: 25000, iron: 400}, baseSeconds: 8640, requires: ["blast_furnace"], effect: {extract: 0.2} },
-  { id: "plate_armour", name: "Plate armor", age: 4, description: "Full harness for the heavy troops.", cost: {iron: 400, wood: 20000}, baseSeconds: 10800, requires: ["steel"], effect: {defense: 0.25} },
+  { id: "plate_armor", name: "Plate armor", age: 4, description: "Full harness for the heavy troops.", cost: {iron: 400, wood: 20000}, baseSeconds: 10800, requires: ["steel"], effect: {defense: 0.25} },
   { id: "crossbows", name: "Crossbows", age: 4, description: "Windlass and steel prod: every man a marksman.", cost: {wood: 25000, iron: 300}, baseSeconds: 8640, requires: ["carpentry", "metallurgy"], effect: {attack: 0.1, defense: 0.1} },
   { id: "gunpowder", name: "Gunpowder", age: 4, description: "Saltpeter, sulfur and charcoal.", cost: {stone: 30000, iron: 500, food: 20000}, baseSeconds: 10800, requires: ["metallurgy", "blast_furnace"], effect: {attack: 0.15} },
   { id: "guilds", name: "Guilds", age: 4, description: "Organized crafts: more wood and stone from every camp.", cost: {food: 30000, stone: 20000}, baseSeconds: 8640, effect: {yield: {wood: 0.25, stone: 0.25}} },
@@ -375,7 +375,7 @@ export const TECHS: readonly TechDef[] = [
   { id: "siege_engines", name: "Siege engines", age: 4, description: "Trebuchets.", cost: {wood: 3000, iron: 200}, baseSeconds: 5400, requires: ["siegecraft", "engineering"] },
   { id: "scholasticism", name: "Scholasticism", age: 4, description: "Universities: research goes much faster.", cost: {wood: 2500, stone: 2500}, baseSeconds: 5400, requires: ["literature"], effect: {researchSpeed: 0.3} },
   { id: "printing_press", name: "Printing press", age: 4, description: "Movable type: every discovery spreads at once.", cost: {wood: 30000, iron: 300}, baseSeconds: 8640, requires: ["scholasticism"], effect: {researchSpeed: 0.2} },
-  { id: "industrialisation", name: "Industrialization", age: 4, description: "Coal, iron and machines. Enters the Industrial Age.", cost: {food: 150000, wood: 100000, iron: 2000}, baseSeconds: 21600, requires: ["iron_casting", "water_mills"], advancesTo: 5, earliestDay: 10 },
+  { id: "industrialization", name: "Industrialization", age: 4, description: "Coal, iron and machines. Enters the Industrial Age.", cost: {food: 150000, wood: 100000, iron: 2000}, baseSeconds: 21600, requires: ["iron_casting", "water_mills"], advancesTo: 5, earliestDay: 10 },
   // Industrial
   { id: "coal_mining", name: "Coal mining", age: 5, description: "Deep pits and pumps: fuel for the furnaces.", cost: {stone: 40000, iron: 600}, baseSeconds: 7200, requires: ["blast_furnace"], effect: {extract: 0.5} },
   { id: "steam_power", name: "Steam power", age: 5, description: "Engines that never tire: more wood and stone, and unlocks the Factory, Cannon and Ironclad.", cost: {stone: 50000, wood: 40000, iron: 800}, baseSeconds: 8640, requires: ["coal_mining"], effect: {yield: {wood: 0.3, stone: 0.3}} },
@@ -384,7 +384,7 @@ export const TECHS: readonly TechDef[] = [
   { id: "canning", name: "Canning", age: 5, description: "Food that keeps for years.", cost: {iron: 600, food: 50000}, baseSeconds: 6480, requires: ["steam_power"], effect: {storage: 0.25} },
   { id: "telegraph", rules3: { copper: 150 }, name: "Telegraph", age: 5, description: "Wires carry word in an instant: research goes much faster.", cost: {stone: 30000, wood: 30000, iron: 400}, baseSeconds: 6480, requires: ["printing_press"], effect: {researchSpeed: 0.3} },
   { id: "public_schools", name: "Public schools", age: 5, description: "Every child taught to read.", cost: {food: 60000, wood: 40000}, baseSeconds: 7200, requires: ["printing_press"], effect: {researchSpeed: 0.15} },
-  { id: "railway_signalling", name: "Railway signaling", age: 5, description: "Block signals and timetables: trains and armies move faster.", cost: {iron: 800, wood: 30000}, baseSeconds: 7200, requires: ["railways", "telegraph"], effect: {travel: 0.15} },
+  { id: "railway_signaling", name: "Railway signaling", age: 5, description: "Block signals and timetables: trains and armies move faster.", cost: {iron: 800, wood: 30000}, baseSeconds: 7200, requires: ["railways", "telegraph"], effect: {travel: 0.15} },
   { id: "mass_production", name: "Mass production", age: 5, description: "Interchangeable parts: arms by the crate, soldiers trained faster.", cost: {iron: 1500, stone: 40000}, baseSeconds: 8640, requires: ["steel_mills"], effect: {trainSpeed: 0.2} },
   { id: "rifling", name: "Rifling", age: 5, description: "Grooved barrels: unlocks the Rifleman.", cost: {iron: 1500, wood: 30000}, baseSeconds: 8640, requires: ["gunpowder", "steel_mills"], effect: {attack: 0.25, defense: 0.1} },
   { id: "dynamite", name: "Dynamite", age: 5, description: "Blasting powder that breaks rock and walls.", cost: {iron: 1000, stone: 30000}, baseSeconds: 7200, requires: ["gunpowder"], effect: {attack: 0.1, yield: {stone: 0.1}} },

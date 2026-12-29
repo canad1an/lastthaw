@@ -6,18 +6,18 @@ import { fmt } from "./ui.js";
 
 const RES = ["food", "wood", "stone", "copper", "tin", "iron", "horses"] as const;
 type Res = (typeof RES)[number];
-const CATEGORIES: ReadonlyArray<{ id: string; label: string; colour: string }> = [
-  { id: "build", label: "Buildings", colour: "#38bdf8" },
-  { id: "military", label: "Military", colour: "#f43f5e" },
-  { id: "soldiers", label: "Soldiers' food", colour: "#fb7185" },
-  { id: "people", label: "People's food", colour: "#fbbf24" },
-  { id: "research", label: "Research", colour: "#a78bfa" },
-  { id: "advisors", label: "Advisors", colour: "#34d399" },
-  { id: "market", label: "Market", colour: "#f59e0b" },
-  { id: "tribute", label: "Tribute", colour: "#94a3b8" },
-  { id: "refugees", label: "Refugees", colour: "#c084fc" },
+const CATEGORIES: ReadonlyArray<{ id: string; label: string; color: string }> = [
+  { id: "build", label: "Buildings", color: "#38bdf8" },
+  { id: "military", label: "Military", color: "#f43f5e" },
+  { id: "soldiers", label: "Soldiers' food", color: "#fb7185" },
+  { id: "people", label: "People's food", color: "#fbbf24" },
+  { id: "research", label: "Research", color: "#a78bfa" },
+  { id: "advisors", label: "Advisors", color: "#34d399" },
+  { id: "market", label: "Market", color: "#f59e0b" },
+  { id: "tribute", label: "Tribute", color: "#94a3b8" },
+  { id: "refugees", label: "Refugees", color: "#c084fc" },
 ];
-const colourOf = (id: string) => CATEGORIES.find((c) => c.id === id)?.colour ?? "#64748b";
+const colorOf = (id: string) => CATEGORIES.find((c) => c.id === id)?.color ?? "#64748b";
 const labelOf = (id: string) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
 
 /**
@@ -113,7 +113,7 @@ function Stat({ label, value, hint, tone }: { label: string; value: string; hint
 interface Series {
   id: string;
   label: string;
-  colour: string;
+  color: string;
   points: Array<{ x: number; y: number }>;
   dashed?: boolean;
 }
@@ -125,11 +125,11 @@ function build(f: FinanceView, res: Res) {
   // Lines: gathered per hour from the samples, with now appended; for food, what is eaten too.
   const gathered = f.history.map((h) => ({ x: h.day, y: h.gross[res] ?? 0 }));
   gathered.push({ x: f.day, y: grossNow });
-  const lines: Series[] = [{ id: "gross", label: "gathered", colour: "#34d399", points: gathered }];
+  const lines: Series[] = [{ id: "gross", label: "gathered", color: "#34d399", points: gathered }];
   if (res === "food") {
     const eaten = f.history.map((h) => ({ x: h.day, y: h.eaten.people + h.eaten.soldiers }));
     eaten.push({ x: f.day, y: f.now.eaten.people + f.now.eaten.soldiers });
-    lines.push({ id: "eaten", label: "eaten", colour: "#fb7185", points: eaten, dashed: true });
+    lines.push({ id: "eaten", label: "eaten", color: "#fb7185", points: eaten, dashed: true });
   }
   // Bars: spent per day by category, with what soldiers and people ate (from the samples of that day) for food.
   const days = new Map<number, Record<string, number>>();
@@ -193,13 +193,13 @@ function LineChart({ series, maxDay, unit }: { series: Series[]; maxDay: number;
         {series.map((s) => {
           const pts = [...s.points].sort((a, b) => a.x - b.x);
           const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.x).toFixed(1)} ${y(p.y).toFixed(1)}`).join(" ");
-          return <path key={s.id} d={d} fill="none" stroke={s.colour} strokeWidth={2.2} strokeDasharray={s.dashed ? "5 4" : undefined} strokeLinejoin="round" strokeLinecap="round" />;
+          return <path key={s.id} d={d} fill="none" stroke={s.color} strokeWidth={2.2} strokeDasharray={s.dashed ? "5 4" : undefined} strokeLinejoin="round" strokeLinecap="round" />;
         })}
       </svg>
       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
         {series.map((s) => (
           <span key={s.id} className="flex items-center gap-1 text-slate-300">
-            <span className="inline-block h-0.5 w-4" style={{ background: s.colour }} />
+            <span className="inline-block h-0.5 w-4" style={{ background: s.color }} />
             {s.label}
           </span>
         ))}
@@ -208,7 +208,7 @@ function LineChart({ series, maxDay, unit }: { series: Series[]; maxDay: number;
   );
 }
 
-/** Stacked bars: one per game day, a colour per category. */
+/** Stacked bars: one per game day, a color per category. */
 function BarChart({ days, maxDay }: { days: Array<[number, Record<string, number>]>; maxDay: number }) {
   const W = 640;
   const H = 180;
@@ -247,7 +247,7 @@ function BarChart({ days, maxDay }: { days: Array<[number, Record<string, number
             const y1 = y(acc + v);
             const h = y(acc) - y1;
             acc += v;
-            return <rect key={`${day}-${c.id}`} x={padL + slot * day + (slot - bw) / 2} y={y1} width={bw} height={Math.max(0.5, h)} fill={c.colour} opacity={0.9}>
+            return <rect key={`${day}-${c.id}`} x={padL + slot * day + (slot - bw) / 2} y={y1} width={bw} height={Math.max(0.5, h)} fill={c.color} opacity={0.9}>
               <title>{`day ${day + 1}: ${labelOf(c.id)} ${fmt(Math.round(v))}`}</title>
             </rect>;
           });
@@ -256,7 +256,7 @@ function BarChart({ days, maxDay }: { days: Array<[number, Record<string, number
       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
         {CATEGORIES.filter((c) => used.has(c.id)).map((c) => (
           <span key={c.id} className="flex items-center gap-1 text-slate-300">
-            <span className="inline-block h-2 w-4 rounded-sm" style={{ background: colourOf(c.id) }} />
+            <span className="inline-block h-2 w-4 rounded-sm" style={{ background: colorOf(c.id) }} />
             {c.label}
           </span>
         ))}

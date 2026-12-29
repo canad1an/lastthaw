@@ -343,7 +343,7 @@ function GameView({ matchId, state, rtStatus }: { matchId: string; state: MatchS
     setTarget(null);
     setStack([{ kind: "map" }, { kind: "region", id, tab: "overview" }]);
   }, []);
-  // A message's Open region: select it, centre the map on it and flash it, on either layout.
+  // A message's Open region: select it, center the map on it and flash it, on either layout.
   const [flyTo, setFlyTo] = useState<{ id: string; n: number } | null>(null);
   const goToRegion = useCallback(
     (id: string) => {
@@ -424,7 +424,7 @@ function GameView({ matchId, state, rtStatus }: { matchId: string; state: MatchS
     () => (hideHaulers ? state.armies.filter((a) => a.mission === "relocate" || !Object.entries(a.units).every(([id, n]) => n <= 0 || unitById.get(id)?.hauler)) : state.armies),
     [state.armies, hideHaulers],
   );
-  // Regions with track, mine (every road, once I know Railways) and those I can see: track runs between two neighbours that both have it.
+  // Regions with track, mine (every road, once I know Railways) and those I can see: track runs between two neighbors that both have it.
   const railRegions = useMemo(() => {
     const rail = new Set<string>();
     if (state.me.techs.includes("railways")) for (const o of state.owned) if (!o.frozen && (o.buildings.roads ?? 0) >= 1) rail.add(o.regionId);
@@ -447,7 +447,7 @@ function GameView({ matchId, state, rtStatus }: { matchId: string; state: MatchS
   const today = Math.min(balance.match.lengthDays, Math.floor(matchDay) + 1);
   const [briefOpen, closeBrief] = useDayBriefOpen(matchId, today, !finished && !eliminated && !introOpen && !state.observer);
 
-  // Colours follow join order (the server returns players in that order) and never change during a match.
+  // Colors follow join order (the server returns players in that order) and never change during a match.
   const colorOf = useMemo(() => {
     const m = new Map<string, string>();
     state.players.forEach((p, i) => m.set(p.id, PLAYER_COLORS[i % PLAYER_COLORS.length]!));
@@ -481,16 +481,16 @@ function GameView({ matchId, state, rtStatus }: { matchId: string; state: MatchS
   // Road links: between adjacent regions that both have Roads, among mine and what I can see; track where both have the
   // track (roads of a player who knows Railways), and a highway where both know Internal combustion.
   const roadLinks = useMemo(() => {
-    const colour = new Map<string, string>();
+    const color = new Map<string, string>();
     const rail = railRegions;
-    for (const o of state.owned) if (!o.frozen && (o.buildings.roads ?? 0) >= 1) colour.set(o.regionId, colorOf(state.me.playerId));
-    for (const s of state.sighted) if (s.roads && !colour.has(s.regionId)) colour.set(s.regionId, "#cbd5e1");
+    for (const o of state.owned) if (!o.frozen && (o.buildings.roads ?? 0) >= 1) color.set(o.regionId, colorOf(state.me.playerId));
+    for (const s of state.sighted) if (s.roads && !color.has(s.regionId)) color.set(s.regionId, "#cbd5e1");
     const out: Array<[string, string, string, "road" | "rail" | "highway"]> = [];
-    for (const [id, c] of colour) {
+    for (const [id, c] of color) {
       for (const n of regionById(id)?.neighbors ?? []) {
-        if (id < n && colour.has(n)) {
+        if (id < n && color.has(n)) {
           const kind = highwayRegions.has(id) && highwayRegions.has(n) ? "highway" : rail.has(id) && rail.has(n) ? "rail" : "road";
-          out.push([id, n, c === colour.get(n) ? c : "#cbd5e1", kind]);
+          out.push([id, n, c === color.get(n) ? c : "#cbd5e1", kind]);
         }
       }
     }
@@ -522,7 +522,7 @@ function GameView({ matchId, state, rtStatus }: { matchId: string; state: MatchS
         if (s.ownerPlayerId) return { fill: colorOf(s.ownerPlayerId), opacity: relief ? RELIEF_FILL.rival : 0.8, ...walls };
         return { fill: terrainFill(r.terrain), opacity: relief ? RELIEF_FILL.terrain : 0.8, ...walls };
       }
-      // Beyond sight the relief is shaded rather than coloured: the frontier a little, the unknown more.
+      // Beyond sight the relief is shaded rather than colored: the frontier a little, the unknown more.
       if (relief) return { fill: FOG_FILL, opacity: frontierSet.has(r.id) ? RELIEF_FILL.frontier : picking ? RELIEF_FILL.picking : RELIEF_FILL.unseen };
       if (frontierSet.has(r.id)) return { opacity: 0.6 };
       return { opacity: picking ? 0.5 : 0.3 };

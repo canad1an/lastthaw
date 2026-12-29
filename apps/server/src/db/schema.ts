@@ -287,7 +287,7 @@ export const jobs = pgTable(
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
-    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    canceledAt: timestamp("cancelled_at", { withTimezone: true }),
     attempts: integer("attempts").notNull().default(0),
     lastError: text("last_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -887,7 +887,7 @@ export const regionSightings = pgTable(
   (t) => [primaryKey({ columns: [t.matchId, t.playerId, t.regionId] })],
 );
 
-/** A player's private notes on a region: a colour to mark it on the map and free text ("Ryan's capital, walls up"). */
+/** A player's private notes on a region: a color to mark it on the map and free text ("Ryan's capital, walls up"). */
 export const regionNotes = pgTable(
   "region_notes",
   {
@@ -899,8 +899,8 @@ export const regionNotes = pgTable(
       .references(() => players.id, { onDelete: "cascade" }),
     regionId: text("region_id").notNull(),
     text: text("text").notNull().default(""),
-    /** Marker colour name (red, amber, green, blue, purple) or null for no marker. */
-    colour: text("colour"),
+    /** Marker color name (red, amber, green, blue, purple) or null for no marker. */
+    color: text("colour"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.matchId, t.playerId, t.regionId] })],

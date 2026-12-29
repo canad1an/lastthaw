@@ -4,7 +4,7 @@
  * The generator gave each coastal region its two nearest sea routes within 2,500 km, which left the sea in four
  * separate pieces (the Indian Ocean coast of Africa could not reach the Atlantic, for one). Ships now sail lane to lane,
  * so every coast must be reachable from every other. This pass keeps every existing lane and adds:
- *   1. for each coastal region, lanes to its nearest coastal non-neighbours within NEAR_KM until it has at least
+ *   1. for each coastal region, lanes to its nearest coastal non-neighbors within NEAR_KM until it has at least
  *      NEAR_COUNT lanes (coast-following hops a canoe can chain);
  *   2. the shortest lane between any two remaining pieces, until there is one piece.
  * Deterministic: the same input gives the same output. Run with: node tools/mapgen/src/dense-lanes.mjs

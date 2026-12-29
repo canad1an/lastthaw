@@ -39,7 +39,7 @@ export interface RegionEconomy {
   extract: Partial<Record<SpecialResource, number>>;
   /** Made per game hour where the region lacks the resource (forge scrap). */
   scrap?: Partial<Record<SpecialResource, number>>;
-  /** Production multiplier from the advancing ice (1 = untouched, 0.25 at the centre, then frozen). */
+  /** Production multiplier from the advancing ice (1 = untouched, 0.25 at the center, then frozen). */
   iceFactor: number;
   /** Population growth multiplier from the owner's techs (1 = none). */
   growthMult: number;

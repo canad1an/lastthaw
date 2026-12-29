@@ -31,7 +31,7 @@ export function httpError(status: number, message: string): Error {
   return Object.assign(new Error(message), { statusCode: status });
 }
 
-/** Pending (not completed, not cancelled) jobs for a region, in queue order. */
+/** Pending (not completed, not canceled) jobs for a region, in queue order. */
 /**
  * Re-read the match inside the transaction. A command carries a match row read before the
  * transaction began (the AI process keeps one for a whole pass), so a match that finished or
@@ -47,7 +47,7 @@ export async function pendingRegionJobs(tx: Tx | Db, matchId: string, regionId: 
   return tx
     .select()
     .from(jobs)
-    .where(and(eq(jobs.matchId, matchId), eq(jobs.regionId, regionId), inArray(jobs.kind, ["build", "train"]), isNull(jobs.completedAt), isNull(jobs.cancelledAt)))
+    .where(and(eq(jobs.matchId, matchId), eq(jobs.regionId, regionId), inArray(jobs.kind, ["build", "train"]), isNull(jobs.completedAt), isNull(jobs.canceledAt)))
     .orderBy(asc(jobs.startsAt), asc(jobs.id));
 }
 
@@ -329,7 +329,7 @@ export async function queueResearch(ctx: CommandContext, techId: string) {
     const pending = await tx
       .select()
       .from(jobs)
-      .where(and(eq(jobs.playerId, p.id), eq(jobs.kind, "research"), isNull(jobs.completedAt), isNull(jobs.cancelledAt)))
+      .where(and(eq(jobs.playerId, p.id), eq(jobs.kind, "research"), isNull(jobs.completedAt), isNull(jobs.canceledAt)))
       .orderBy(asc(jobs.endsAt));
     if (pending.length >= balance.queue.researchSlots) throw httpError(409, "the research queue is full");
     if (pending.some((j) => j.refId === techId)) throw httpError(409, "already queued");
@@ -491,7 +491,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
   const route = air
     ? airRoute(regionId, body.targetRegionId)
     : voyage ?? findRoute(regionId, body.targetRegionId, false, roads, rails, harbors, risk, paceFor(units));
-  // Nothing walks on water: a convoy without ships stays on land. Goods cross by ship from a harbour; armies sail aboard ships.
+  // Nothing walks on water: a convoy without ships stays on land. Goods cross by ship from a harbor; armies sail aboard ships.
   if (!route) throw httpError(400, regionById(regionId)?.seaRoutes.includes(body.targetRegionId) ? "no land route: that crossing takes ships (a Cog or a Galley from a Harbor), sent with the units aboard" : "no land route to that region");
   if (goods > 0) {
     // A train loads as a freight wagon for a trip that leaves the track anywhere, and so does any convoy calling at stops on the way.
@@ -540,7 +540,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
       }
     }
 
-    for (const [id, n] of Object.entries(units)) if ((origin.units[id] ?? 0) < n) throw httpError(409, `not enough ${id} here`);
+    for (const [id, n] of Object.entries(units)) if ((origin.units[id] ?? 0) < n) throw httpError(409, `not enough ${unitName(id, 2).toLowerCase()} here`);
     if (origin.popWorkers < body.people) throw httpError(409, "not enough free people here");
     const stock = stockOf(origin);
     for (const [k, v] of Object.entries(body.cargo)) {
@@ -746,7 +746,7 @@ export async function receiveMaterials(tx: Tx, m: MatchRow, regionId: string, ca
 
 /**
  * Materials set aside for builds in `regionId` go back onto the shelves of the regions holding them, and the routes are removed.
- * Used when the waiting builds are cancelled. A source that is no longer the player's keeps nothing: the goods are lost with it.
+ * Used when the waiting builds are canceled. A source that is no longer the player's keeps nothing: the goods are lost with it.
  * With `spread`, goods that do not fit at the source (or whose source is gone) go to the capital and then evenly to the
  * player's other regions, and the call is refused (409) when they fit nowhere. It locks the player's whole empire, so
  * only for callers that hold no region lock yet, or hold them all.
@@ -842,11 +842,11 @@ export async function placeOnConvoys(tx: Tx, m: MatchRow, playerId: string, rout
  */
 /**
  * Sources that can reach a destination, planned by land first, then over one sea crossing (a land hauler to the
- * harbour, a ship across, a land hauler on), with the capital first among the land ones. A region with no such way
+ * harbor, a ship across, a land hauler on), with the capital first among the land ones. A region with no such way
  * is no use to the order.
  */
 export function planByReach(owed: Record<string, number>, sources: MatchRegionRow[], destination: string, capitalRegionId: string | null, techs: ReadonlySet<string>, landable?: (regionId: string) => boolean, preferSea = false): Array<{ src: MatchRegionRow; part: Record<string, number> }> {
-  // How each source's goods would go: overland all the way, or over the sea (to a harbour first, or straight by ship).
+  // How each source's goods would go: overland all the way, or over the sea (to a harbor first, or straight by ship).
   const way = new Map(sources.map((s) => [s.regionId, nextHopTo(s.regionId, destination, landable, preferSea)]));
   const byLand = sources.filter((s) => {
     const w = way.get(s.regionId);
@@ -930,7 +930,7 @@ export async function unsecuredOwed(db: Tx | Db, m: MatchRow, playerId: string, 
     .from(armies)
     .where(and(eq(armies.matchId, m.id), eq(armies.playerId, playerId), eq(armies.mission, "transport"), eq(armies.status, "outbound")));
   for (const a of rolling) {
-    // A leg to a harbour is bound for the region its route relays to, not for the harbour.
+    // A leg to a harbor is bound for the region its route relays to, not for the harbor.
     const relayed = a.stops.map((x) => (x.routeId ? boundFor.get(x.routeId) : undefined)).find((x) => x !== undefined);
     const dest = relayed ?? (a.stops.length ? a.stops[a.stops.length - 1]!.regionId : a.targetRegionId);
     add(secured, dest, a.cargo);
@@ -954,7 +954,7 @@ export async function repairWaitingBuilds(tx: Tx, m: MatchRow, now: Date): Promi
   const waiting = await tx
     .select()
     .from(jobs)
-    .where(and(eq(jobs.matchId, m.id), inArray(jobs.kind, ["build", "train"]), isNull(jobs.completedAt), isNull(jobs.cancelledAt), sql`${jobs.waitingFor} is not null`))
+    .where(and(eq(jobs.matchId, m.id), inArray(jobs.kind, ["build", "train"]), isNull(jobs.completedAt), isNull(jobs.canceledAt), sql`${jobs.waitingFor} is not null`))
     .orderBy(asc(jobs.regionId), asc(jobs.slot), asc(jobs.id));
   if (waiting.length === 0) return 0;
   let fixed = 0;
@@ -967,7 +967,7 @@ export async function repairWaitingBuilds(tx: Tx, m: MatchRow, now: Date): Promi
     if (row.ownerPlayerId !== first.playerId || row.frozenAt) continue;
     const owed = first.waitingFor as Record<string, number>;
     const stock = stockOf(row);
-    // AI tribes never wait on big shipments: anything beyond a few hauler loads is cancelled and refunded.
+    // AI tribes never wait on big shipments: anything beyond a few hauler loads is canceled and refunded.
     const [who] = await tx.select({ isAi: players.isAi }).from(players).where(eq(players.id, first.playerId)).limit(1);
     const owedTotal = Object.values(owed).reduce((a, b) => a + b, 0);
     if (who?.isAi && owedTotal > balance.ai.maxWaitingShipment) {
@@ -977,7 +977,7 @@ export async function repairWaitingBuilds(tx: Tx, m: MatchRow, now: Date): Promi
           await applyCost(tx, row, paid as Cost, -1);
           await recordSpend(tx, m, first.playerId, first.kind === "train" ? "military" : "build", paid, -1);
         }
-        await tx.update(jobs).set({ cancelledAt: now }).where(eq(jobs.id, j.id));
+        await tx.update(jobs).set({ canceledAt: now }).where(eq(jobs.id, j.id));
       }
       await returnHeld(tx, m, regionId);
       continue;

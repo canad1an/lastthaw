@@ -547,7 +547,7 @@ function ChancellorSettings({ matchId, state, advisor }: { matchId: string; stat
   useSavedSettings(advisor.settings, setDraft);
   const save = useMutation({ mutationFn: (s: AdvisorSettings) => api.setAdvisorSettings(matchId, "chancellor", s), onSuccess: refresh });
   const dirty = JSON.stringify(draft) !== JSON.stringify(advisor.settings);
-  // A clean slate: every listing withdrawn, every queued research cancelled and refunded, then a fresh pass from the settings.
+  // A clean slate: every listing withdrawn, every queued research canceled and refunded, then a fresh pass from the settings.
   const [slate, setSlate] = useState(false);
   const clean = useMutation({ mutationFn: () => api.chancellorCleanSlate(matchId), onSuccess: () => { setSlate(false); refresh(); } });
   const queuedResearch = state.jobs.filter((j) => j.kind === "research").length;
@@ -731,7 +731,7 @@ function SettingsForm({ matchId, state, advisor }: { matchId: string; state: Mat
       return { ...d, minLevels };
     });
   const regions = [...state.owned].sort((a, b) => Number(b.isCapital) - Number(a.isCapital) || (regionById(a.regionId)?.name ?? "").localeCompare(regionById(b.regionId)?.name ?? ""));
-  // A clean slate after new minimums: every queued build cancelled and refunded, materials routes dropped, optionally your own routes too.
+  // A clean slate after new minimums: every queued build canceled and refunded, materials routes dropped, optionally your own routes too.
   const [slate, setSlate] = useState<{ routes: boolean } | null>(null);
   const clean = useMutation({ mutationFn: (routes: boolean) => api.cleanSlate(matchId, routes), onSuccess: () => { setSlate(null); void qc.invalidateQueries({ queryKey: keys.matchState(matchId) }); } });
   const queuedBuilds = state.jobs.filter((j) => j.kind === "build").length;

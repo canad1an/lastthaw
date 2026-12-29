@@ -204,7 +204,7 @@ export async function thawPass(db: Db, m: MatchRow, p: PlayerRow, a: AdvisorRow,
           const pending = await db
             .select({ qty: jobs.qty })
             .from(jobs)
-            .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), eq(jobs.regionId, source.row.regionId), eq(jobs.kind, "train"), eq(jobs.refId, "settler"), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+            .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), eq(jobs.regionId, source.row.regionId), eq(jobs.kind, "train"), eq(jobs.refId, "settler"), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
           const training = pending.reduce((x, j) => x + (j.qty ?? 0), 0);
           const want = need - have - training;
           if (want > 0) {

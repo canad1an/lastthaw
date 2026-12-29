@@ -21,7 +21,7 @@ describe("spreading a refund's surplus", () => {
   });
 });
 
-describe("cancelling is refunded in full", () => {
+describe("canceling is refunded in full", () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let db: Db;
   const suffix = nameSuffix();
@@ -117,7 +117,7 @@ describe("cancelling is refunded in full", () => {
     expect(res.body).toContain("290 copper");
     expect((await read(others[1]!)).copper).toBeCloseTo(CAP - 10, 5);
     const [j] = await db.select().from(jobs).where(eq(jobs.id, id));
-    expect(j!.cancelledAt).toBeNull();
+    expect(j!.canceledAt).toBeNull();
     await stock({ [capital]: CAP, [others[0]!]: CAP });
     expect((await cancel(id)).statusCode).toBe(200);
     expect((await read(others[1]!)).copper).toBeCloseTo(300, 5);

@@ -120,12 +120,12 @@ async function scheduleBlizzard(tx: Tx, m: MatchRow, now: Date, day: number, rng
   if (day < c.fromDay || rng() >= c.chance) return;
   const lat = iceLatitudeOnDay(day + 1);
   const candidates = allRegions().filter((r) => Math.abs(r.lat) < lat);
-  const centre = candidates[Math.floor(rng() * candidates.length)];
-  if (!centre) return;
-  const regionIds = candidates.filter((r) => distanceKm(centre.id, r.id) <= c.radiusKm).map((r) => r.id);
+  const center = candidates[Math.floor(rng() * candidates.length)];
+  if (!center) return;
+  const regionIds = candidates.filter((r) => distanceKm(center.id, r.id) <= c.radiusKm).map((r) => r.id);
   const hits = new Date(now.getTime() + hoursMs(m, c.warningHours));
-  await tx.insert(jobs).values({ matchId: m.id, kind: "storm", payload: { regions: regionIds, centre: centre.id }, startsAt: now, endsAt: hits });
-  await tx.insert(events).values({ matchId: m.id, at: now, kind: "storm.warning", payload: { centre: centre.id, regions: regionIds.length, hitsAt: hits.toISOString(), day } });
+  await tx.insert(jobs).values({ matchId: m.id, kind: "storm", payload: { regions: regionIds, center: center.id }, startsAt: now, endsAt: hits });
+  await tx.insert(events).values({ matchId: m.id, at: now, kind: "storm.warning", payload: { center: center.id, regions: regionIds.length, hitsAt: hits.toISOString(), day } });
   const owners = await tx
     .select({ owner: matchRegions.ownerPlayerId, regionId: matchRegions.regionId })
     .from(matchRegions)
@@ -141,7 +141,7 @@ async function scheduleBlizzard(tx: Tx, m: MatchRow, now: Date, day: number, rng
 /** The storm job completes: the regions are in the blizzard for `hours`. */
 export async function stormHits(tx: Tx, m: MatchRow, job: JobRow, publisher: Publisher, after: After): Promise<void> {
   const c = balance.events.storm;
-  const { regions: regionIds = [], centre } = job.payload as { regions?: string[]; centre?: string };
+  const { regions: regionIds = [], center } = job.payload as { regions?: string[]; center?: string };
   if (regionIds.length === 0) return;
   const until = new Date(job.endsAt.getTime() + hoursMs(m, c.hours));
   // Settle first so production up to now is credited at the old rate, then flip the flag.
@@ -154,7 +154,7 @@ export async function stormHits(tx: Tx, m: MatchRow, job: JobRow, publisher: Pub
     await settleAndLockRegion(tx, m.id, r.regionId, job.endsAt, m.speed);
     await tx.update(matchRegions).set({ stormUntil: until }).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, r.regionId)));
   }
-  await tx.insert(events).values({ matchId: m.id, at: job.endsAt, kind: "storm.hit", payload: { centre, regions: regionIds.length, until: until.toISOString() } });
+  await tx.insert(events).values({ matchId: m.id, at: job.endsAt, kind: "storm.hit", payload: { center, regions: regionIds.length, until: until.toISOString() } });
   after(() => publisher.toMatch(m.id, "region.updated", { storm: { regions: regionIds, until: until.toISOString() } }));
 }
 
@@ -214,12 +214,12 @@ async function richFind(tx: Tx, m: MatchRow, now: Date, day: number, rng: () => 
   await settleAndLockRegion(tx, m.id, r.regionId, now, m.speed);
   await tx.update(matchRegions).set({ boom: { resource, until: until.toISOString() } }).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, r.regionId)));
   await notify(tx, m.id, r.ownerPlayerId!, "system", `A rich vein of ${resource} in ${region.name}: output doubles for ${c.hours} hours. Your neighbors have heard.`, { regionId: r.regionId, resource, until: until.toISOString(), boom: true });
-  // The neighbours hear of it: a tempting target.
-  const neighbours = await tx
+  // The neighbors hear of it: a tempting target.
+  const neighbors = await tx
     .select({ owner: matchRegions.ownerPlayerId })
     .from(matchRegions)
     .where(and(eq(matchRegions.matchId, m.id), inArray(matchRegions.regionId, region.neighbors), isNotNull(matchRegions.ownerPlayerId)));
-  for (const owner of new Set(neighbours.map((n) => n.owner!))) {
+  for (const owner of new Set(neighbors.map((n) => n.owner!))) {
     if (owner === r.ownerPlayerId) continue;
     await notify(tx, m.id, owner, "scout", `Word from the border: ${region.name} has struck a rich vein of ${resource}. Its stores will fill fast for ${c.hours} hours.`, { regionId: r.regionId, resource, boom: true });
   }
@@ -277,11 +277,11 @@ async function raiseHorde(tx: Tx, m: MatchRow, now: Date, day: number, rng: () =
   const campName = regionById(best.camp)?.name ?? best.camp;
   await notify(tx, m.id, best.target.ownerPlayerId!, "battle", `${horde.name} has come down from ${campName} and marches on ${targetName}: about ${Math.round(size / 10) * 10} fighters${units.catapult ? " with siege engines" : ""}. Walls and a garrison will hold them; empty land will not.`, { regionId: best.target.regionId, arrivesAt: arrivesAt.toISOString(), horde: true });
   const region = regionById(best.target.regionId)!;
-  const neighbours = await tx
+  const neighbors = await tx
     .select({ owner: matchRegions.ownerPlayerId })
     .from(matchRegions)
     .where(and(eq(matchRegions.matchId, m.id), inArray(matchRegions.regionId, region.neighbors), isNotNull(matchRegions.ownerPlayerId)));
-  for (const owner of new Set(neighbours.map((n) => n.owner!))) {
+  for (const owner of new Set(neighbors.map((n) => n.owner!))) {
     if (owner === best.target.ownerPlayerId) continue;
     await notify(tx, m.id, owner, "scout", `${horde.name} is on the march near your border, heading for ${targetName}.`, { regionId: best.target.regionId, horde: true });
   }

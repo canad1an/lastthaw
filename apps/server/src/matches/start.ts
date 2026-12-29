@@ -153,7 +153,7 @@ async function placeNeutralTribes(tx: Tx, matchId: string, capitals: string[], c
 }
 
 /**
- * A running tournament's registered players who are not in it yet (a start that ran before enrolment existed, or a
+ * A running tournament's registered players who are not in it yet (a start that ran before enrollment existed, or a
  * registration the start missed) come in during the first days: a player row, a free starting region, fresh
  * protection. Returns how many were enrolled; `onlyUserId` restricts it to one person (the join route).
  */

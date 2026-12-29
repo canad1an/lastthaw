@@ -1,5 +1,5 @@
 /**
- * Each age has a look: an emblem and an accent colour that the match bars, cards and badges pick up,
+ * Each age has a look: an emblem and an accent color that the match bars, cards and badges pick up,
  * so moving from the Stone Age into Bronze is something you see, not only a number that changed.
  */
 export interface AgeTheme {
@@ -7,7 +7,7 @@ export interface AgeTheme {
   emblem: string;
   /** Solid accent (borders, the top stripe, the age badge). */
   accent: string;
-  /** The same colour, faint, for backgrounds. */
+  /** The same color, faint, for backgrounds. */
   soft: string;
   /** For text on dark panels. */
   text: string;

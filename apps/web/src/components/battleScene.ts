@@ -3,7 +3,7 @@ import { FIELD_FILES, castBattlefield, closeRanks, seededRng, type BattleDetailV
 /**
  * The battle window's painted battlefield: a late-winter field with the attacker's camp on the left and the region's
  * settlement on the right, both armies marching in and meeting in the middle. The fighting itself is scenery (lunges,
- * sparks, arrows, stones, churned mud); the rounds from the server decide who falls. A fallen figure topples, greys,
+ * sparks, arrows, stones, churned mud); the rounds from the server decide who falls. A fallen figure topples, grays,
  * lies in the snow for a while and fades, and the man behind steps up to close the line. Times are on the battle's
  * own clock, seconds since it started, so everyone watching sees the same thing at the same moment.
  */
@@ -29,7 +29,7 @@ const PAL: [Pal, Pal] = [
   { ...BASE, tunic: "#c8364a", trim: "#7a1b2a", cloth: "#e5485e" },
   { ...BASE, tunic: "#2d7dbd", trim: "#18466e", cloth: "#3d9be0" },
 ];
-const GREY = "#6c7178";
+const GRAY = "#6c7178";
 const FLASH = Object.fromEntries(Object.keys(PAL[0]).map((k) => [k, "#fff4e0"])) as Pal;
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -48,7 +48,7 @@ function palette(side: 0 | 1, dead: number, flash: boolean): Pal {
   const id = `${side}:${q}`;
   let p = palCache.get(id);
   if (!p) {
-    p = Object.fromEntries(Object.entries(PAL[side]).map(([k, v]) => [k, mix(v, GREY, (q / 20) * 0.8)])) as Pal;
+    p = Object.fromEntries(Object.entries(PAL[side]).map(([k, v]) => [k, mix(v, GRAY, (q / 20) * 0.8)])) as Pal;
     palCache.set(id, p);
   }
   return p;
@@ -392,7 +392,7 @@ export class BattleScene {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.drawImage(this.bg, 0, 0);
     c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    // The settlement's flag: the defender's colour, the attacker's once the region falls.
+    // The settlement's flag: the defender's color, the attacker's once the region falls.
     {
       const side: 0 | 1 = t >= this.flagSwapAt ? 0 : 1;
       const lift = t >= this.flagSwapAt ? clamp((t - this.flagSwapAt) / 1.5, 0, 1) : 1;
@@ -604,7 +604,7 @@ export class BattleScene {
   }
 }
 
-/** A bay of grey winter water behind the field, between the camp and the settlement, with a rim of shore ice. */
+/** A bay of gray winter water behind the field, between the camp and the settlement, with a rim of shore ice. */
 function drawWater(c: CanvasRenderingContext2D, t: number) {
   const top = HOR - 6, bot = FT + 2;
   c.save();
@@ -636,7 +636,7 @@ function drawWater(c: CanvasRenderingContext2D, t: number) {
 
 /**
  * A ship, waterline at the origin, bow toward +x. A galley: low hull, a row of shields, oars that pull, a square sail
- * in the side's colour and archers on deck who draw as they loose. Guns (ironclad and later): a grey hull, a funnel and
+ * in the side's color and archers on deck who draw as they loose. Guns (ironclad and later): a gray hull, a funnel and
  * a deck gun. A merchantman: a round hull and a sail.
  */
 function drawShip(c: CanvasRenderingContext2D, P: Pal, look: FigureLook, o: Pose, t: number) {

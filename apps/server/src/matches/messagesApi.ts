@@ -50,7 +50,7 @@ export async function messageRoutes(app: FastifyInstance, opts: { db: Db }) {
     };
   });
 
-  // Private notes on a region: a marker colour and some text, seen only by their author. Not a game command.
+  // Private notes on a region: a marker color and some text, seen only by their author. Not a game command.
   app.put("/api/matches/:id/notes/:regionId", async (req) => {
     const user = requireUser(req);
     const { id: matchId, regionId } = z.object({ id: z.string(), regionId: z.string() }).parse(req.params);
@@ -58,16 +58,16 @@ export async function messageRoutes(app: FastifyInstance, opts: { db: Db }) {
     const body = regionNoteBody.parse(req.body ?? {});
     const p = await myPlayer(matchId, user.id);
     const text = body.text.trim();
-    if (!text && !body.colour) {
+    if (!text && !body.color) {
       await db.delete(regionNotes).where(and(eq(regionNotes.matchId, matchId), eq(regionNotes.playerId, p.id), eq(regionNotes.regionId, regionId)));
       return { ok: true, note: null };
     }
     const [row] = await db
       .insert(regionNotes)
-      .values({ matchId, playerId: p.id, regionId, text, colour: body.colour, updatedAt: new Date() })
-      .onConflictDoUpdate({ target: [regionNotes.matchId, regionNotes.playerId, regionNotes.regionId], set: { text, colour: body.colour, updatedAt: new Date() } })
+      .values({ matchId, playerId: p.id, regionId, text, color: body.color, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: [regionNotes.matchId, regionNotes.playerId, regionNotes.regionId], set: { text, color: body.color, updatedAt: new Date() } })
       .returning();
-    return { ok: true, note: { regionId, text: row!.text, colour: row!.colour, updatedAt: row!.updatedAt.toISOString() } };
+    return { ok: true, note: { regionId, text: row!.text, color: row!.color, updatedAt: row!.updatedAt.toISOString() } };
   });
 
   /**

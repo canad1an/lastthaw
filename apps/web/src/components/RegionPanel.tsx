@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { capitalMover, reachableLevel, levelName, techById, AGES, availableBuildings, availableUnits, buildingBlockedBy, balance, buildingById, buildingCost, matchDayOf, buildingSeconds, canAfford, computeRates, normalizeAssignment, realSeconds, regionById, settle, totalPopulation, trainSeconds, unitById, unitCost, formatCountdown, type MatchStateView, type OwnedRegionView, type RegionEconomy, type SightedRegionView, type SpecialResource, distanceKm, NOTE_COLOURS, type NoteColour, loyaltyBand, loyaltyOutlook, HAULER_IDS, haulerCarry, type AgeIndex, unitName, costOf } from "@lastthaw/shared";
+import { capitalMover, reachableLevel, levelName, techById, AGES, availableBuildings, availableUnits, buildingBlockedBy, balance, buildingById, buildingCost, matchDayOf, buildingSeconds, canAfford, computeRates, normalizeAssignment, realSeconds, regionById, settle, totalPopulation, trainSeconds, unitById, unitCost, formatCountdown, type MatchStateView, type OwnedRegionView, type RegionEconomy, type SightedRegionView, type SpecialResource, distanceKm, NOTE_COLORS, type NoteColor, loyaltyBand, loyaltyOutlook, HAULER_IDS, haulerCarry, type AgeIndex, unitName, costOf } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
 import { useNow } from "../hooks/useNow.js";
 import { Button, Card, CardHeader, ConfirmDialog, ErrorText, fmt, signed } from "./ui.js";
@@ -44,7 +44,7 @@ export function RegionPanel({ matchId, state, regionId, clockOffsetMs, onClose, 
     <div className="flex items-start justify-between gap-2">
       <div>
         <h2 className="flex items-center gap-2 text-lg font-semibold leading-tight">
-          {myNote?.colour && <span className="inline-block h-3 w-3 shrink-0 rounded-full ring-2 ring-white/70" style={{ background: NOTE_HEX[myNote.colour] }} title={`Marked ${myNote.colour}`} />}
+          {myNote?.color && <span className="inline-block h-3 w-3 shrink-0 rounded-full ring-2 ring-white/70" style={{ background: NOTE_HEX[myNote.color] }} title={`Marked ${myNote.color}`} />}
           {region.name}
         </h2>
         <p className="text-xs text-slate-400">
@@ -255,25 +255,25 @@ function ExposureLine({ state, regionId }: { state: MatchStateView; regionId: st
   );
 }
 
-export const NOTE_HEX: Record<NoteColour, string> = { red: "#f43f5e", amber: "#f59e0b", green: "#22c55e", blue: "#38bdf8", purple: "#a78bfa" };
+export const NOTE_HEX: Record<NoteColor, string> = { red: "#f43f5e", amber: "#f59e0b", green: "#22c55e", blue: "#38bdf8", purple: "#a78bfa" };
 
-/** The player's own marker and notes on this region: pick a colour to pin it on the map, write what you know. Nobody else sees it. */
+/** The player's own marker and notes on this region: pick a color to pin it on the map, write what you know. Nobody else sees it. */
 function RegionNotes({ matchId, state, regionId }: { matchId: string; state: MatchStateView; regionId: string }) {
   const qc = useQueryClient();
   const note = state.notes.find((n) => n.regionId === regionId) ?? null;
   const [open, setOpen] = useState(!!note);
   const [text, setText] = useState(note?.text ?? "");
-  const [colour, setColour] = useState<NoteColour | null>(note?.colour ?? null);
+  const [color, setColor] = useState<NoteColor | null>(note?.color ?? null);
   useEffect(() => {
     setText(note?.text ?? "");
-    setColour(note?.colour ?? null);
+    setColor(note?.color ?? null);
     setOpen(!!note);
-  }, [regionId, note?.text, note?.colour]);
+  }, [regionId, note?.text, note?.color]);
   const save = useMutation({
-    mutationFn: (b: { text: string; colour: NoteColour | null }) => api.setNote(matchId, regionId, b),
+    mutationFn: (b: { text: string; color: NoteColor | null }) => api.setNote(matchId, regionId, b),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.matchState(matchId) }),
   });
-  const dirty = text.trim() !== (note?.text ?? "") || colour !== (note?.colour ?? null);
+  const dirty = text.trim() !== (note?.text ?? "") || color !== (note?.color ?? null);
   if (!open) {
     return (
       <button type="button" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-xs font-medium text-amber-200 hover:bg-amber-400/20" onClick={() => setOpen(true)} title="Pin this region on your map with a color and keep private notes on it">
@@ -285,17 +285,17 @@ function RegionNotes({ matchId, state, regionId }: { matchId: string; state: Mat
     <div className="space-y-2 rounded border border-slate-800 bg-slate-900/60 p-2">
       <div className="flex items-center gap-2">
         <span className="text-xs text-slate-400">Marker</span>
-        {NOTE_COLOURS.map((c) => (
+        {NOTE_COLORS.map((c) => (
           <button
             key={c}
             aria-label={`${c} marker`}
             title={c}
             onClick={() => {
-              const next = colour === c ? null : c;
-              setColour(next);
-              save.mutate({ text: text.trim(), colour: next });
+              const next = color === c ? null : c;
+              setColor(next);
+              save.mutate({ text: text.trim(), color: next });
             }}
-            className={`h-5 w-5 rounded-full border-2 ${colour === c ? "border-white" : "border-transparent opacity-60 hover:opacity-100"}`}
+            className={`h-5 w-5 rounded-full border-2 ${color === c ? "border-white" : "border-transparent opacity-60 hover:opacity-100"}`}
             style={{ background: NOTE_HEX[c] }}
           />
         ))}
@@ -308,7 +308,7 @@ function RegionNotes({ matchId, state, regionId }: { matchId: string; state: Mat
         className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100 placeholder:text-slate-500"
       />
       <div className="flex items-center gap-2">
-        <Button onClick={() => save.mutate({ text: text.trim(), colour })} disabled={!dirty || save.isPending}>
+        <Button onClick={() => save.mutate({ text: text.trim(), color })} disabled={!dirty || save.isPending}>
           Save note
         </Button>
         {note && (
@@ -316,8 +316,8 @@ function RegionNotes({ matchId, state, regionId }: { matchId: string; state: Mat
             variant="ghost"
             onClick={() => {
               setText("");
-              setColour(null);
-              save.mutate({ text: "", colour: null });
+              setColor(null);
+              save.mutate({ text: "", color: null });
             }}
             disabled={save.isPending}
           >

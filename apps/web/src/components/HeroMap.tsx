@@ -3,7 +3,7 @@ import { AGES } from "@lastthaw/shared";
 import { HERO_DAYS, HeroWar, ageOn } from "./heroWar.js";
 
 /**
- * The home page's match in a minute, on the real map: tribes claim land, conquer their neighbours, sail fleets and
+ * The home page's match in a minute, on the real map: tribes claim land, conquer their neighbors, sail fleets and
  * fly bombers while the ice closes in, with a caption for each stage of the game and a ticker of the big moments.
  * It only runs while on screen; with reduced motion it shows one still frame from late in a match.
  */

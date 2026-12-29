@@ -3,7 +3,7 @@ import { DEFAULT_MAP, isMapLoaded, registerWorld, setEconomyRulesResolver, setMa
 import earthCoast from "./earth/coastPoints.json";
 import earthLanes from "./earth/lanePaths.json";
 
-/** The per-map drawing data the map needs besides the regions: harbour points on the shore, water paths for lanes, and relief tiles. */
+/** The per-map drawing data the map needs besides the regions: harbor points on the shore, water paths for lanes, and relief tiles. */
 export interface MapAssets {
   coast: Record<string, { x: number; y: number; a: number } | undefined>;
   lanes: Record<string, { from: string; points: Array<[number, number]> } | undefined>;

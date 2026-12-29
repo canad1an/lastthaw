@@ -22,9 +22,9 @@ from PIL import Image, ImageEnhance
 
 Image.MAX_IMAGE_PIXELS = None
 
-SEA = (0x0B, 0x1A, 0x2B)  # the map's sea colour (svg background)
+SEA = (0x0B, 0x1A, 0x2B)  # the map's sea color (svg background)
 SEA_SHADING = 0.25  # how much of Natural Earth's ocean-depth shading shows through the dark sea
-SATURATION = 0.85  # player colours are tinted over the relief, so the land is muted a little
+SATURATION = 0.85  # player colors are tinted over the relief, so the land is muted a little
 GAMMA = 0.85  # lifts the dark forests and jungles so they read as land, not holes in the map
 QUALITY = 70
 HI = (8000, 4000)

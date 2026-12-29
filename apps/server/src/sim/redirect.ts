@@ -26,7 +26,7 @@ export async function redirectArmy(tx: Tx, ctx: Pick<CommandContext, "m" | "p">,
   if (dest.frozenAt) throw httpError(400, "that region is frozen");
 
   const now = matchNow(m);
-  const [job] = await tx.select({ startsAt: jobs.startsAt, endsAt: jobs.endsAt }).from(jobs).where(and(eq(jobs.kind, "mission"), eq(jobs.refId, army.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt))).limit(1);
+  const [job] = await tx.select({ startsAt: jobs.startsAt, endsAt: jobs.endsAt }).from(jobs).where(and(eq(jobs.kind, "mission"), eq(jobs.refId, army.id), isNull(jobs.completedAt), isNull(jobs.canceledAt))).limit(1);
   if (!job || job.endsAt.getTime() <= now.getTime()) throw httpError(409, "that group is just arriving");
   const leg = legOf({ ...army, departsMs: army.departsAt.getTime(), arrivesMs: army.arrivesAt.getTime(), returnsMs: army.returnsAt?.getTime() ?? null, recalledMs: army.recalledAt?.getTime() ?? null, ...(returning ? { startedMs: job.startsAt.getTime() } : {}) }, now.getTime());
   if (!leg) throw httpError(409, "that group cannot be redirected");
@@ -47,8 +47,8 @@ export async function redirectArmy(tx: Tx, ctx: Pick<CommandContext, "m" | "p">,
   const goods = Object.entries(army.cargo).some(([k, v]) => k !== "people" && v > 0);
   await tx
     .update(jobs)
-    .set({ cancelledAt: now })
-    .where(and(eq(jobs.matchId, m.id), eq(jobs.kind, "mission"), eq(jobs.refId, army.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+    .set({ canceledAt: now })
+    .where(and(eq(jobs.matchId, m.id), eq(jobs.kind, "mission"), eq(jobs.refId, army.id), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
   await tx
     .update(armies)
     .set({

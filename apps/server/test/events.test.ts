@@ -78,7 +78,7 @@ describe("world events", () => {
     const publisher = new Publisher(redis);
     const before = projectRegion((await db.select().from(matchRegions).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, capital))))[0]!, matchNow(m!), m!.speed);
     await db.transaction(async (tx) => {
-      const [job] = await tx.insert(jobs).values({ matchId, kind: "storm", payload: { regions: [capital], centre: capital }, startsAt: matchNow(m!), endsAt: matchNow(m!) }).returning();
+      const [job] = await tx.insert(jobs).values({ matchId, kind: "storm", payload: { regions: [capital], center: capital }, startsAt: matchNow(m!), endsAt: matchNow(m!) }).returning();
       await stormHits(tx, m!, job!, publisher, () => {});
     });
     const stormed = (await db.select().from(matchRegions).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, capital))))[0]!;
@@ -90,7 +90,7 @@ describe("world events", () => {
     expect(stateStorm.owned.find((o) => o.regionId === capital)?.stormUntil).toBeTruthy();
 
     // Give the player an empty region next door with people, then run an ice step that takes it: a migrant column reaches the
-    // capital. Any neighbour will do, since the step below pretends it lies at 89°; some capitals have none further from the equator.
+    // capital. Any neighbor will do, since the step below pretends it lies at 89°; some capitals have none further from the equator.
     const settled = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(eq(matchRegions.matchId, matchId))).map((r) => r.regionId));
     const north = regionById(capital)!.neighbors.find((n) => !settled.has(n));
     expect(north, "an empty region next to the capital").toBeTruthy();
@@ -191,7 +191,7 @@ describe("world events", () => {
     for (const x of openBounties) if (/refused tribute/.test(x.reason ?? "")) await db.delete(bounties).where(eq(bounties.id, x.id));
 
     // Mercenaries: hire a company with iron, then their contract runs out.
-    const [offer] = await db.insert(mercenaryOffers).values({ matchId, company: "the Grey Wolves", unitId: "sellsword", qty: 15, iron: 180, expiresAt: new Date(Date.now() + 3600_000) }).returning();
+    const [offer] = await db.insert(mercenaryOffers).values({ matchId, company: "the Gray Wolves", unitId: "sellsword", qty: 15, iron: 180, expiresAt: new Date(Date.now() + 3600_000) }).returning();
     const hired = await call("POST", `/api/matches/${matchId}/mercenaries/${offer!.id}/hire`, {});
     expect(hired.statusCode, JSON.stringify(hired.json())).toBe(200);
     let cap = (await db.select().from(matchRegions).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, capital))))[0]!;
@@ -255,7 +255,7 @@ describe("world events", () => {
     expect(obj?.winnerPlayerId).toBe(me!.id);
     const [ms] = await db.select().from(matchMilestones).where(and(eq(matchMilestones.matchId, matchId), eq(matchMilestones.key, "day_0")));
     expect(ms?.playerId).toBe(me!.id);
-    // A bounty on a neighbour, claimed by winning a battle there: the reward lands in the capital.
+    // A bounty on a neighbor, claimed by winning a battle there: the reward lands in the capital.
     const target = regionById(capital)!.neighbors[0]!;
     await db.transaction((tx) => placeBounty(tx, m!, { kind: "region", regionId: target, amount: { wood: 250, iron: 10 }, reason: "test" }, now));
     const [before] = await db.select().from(matchRegions).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, capital)));
@@ -338,7 +338,7 @@ describe("world events", () => {
     const [me] = await db.select().from(players).where(and(eq(players.matchId, matchId), eq(players.isAi, false)));
     const capital = me!.capitalRegionId!;
     const other = regionById(capital)!.neighbors[0]!;
-    // An earlier case froze this neighbour; thaw it and make it mine.
+    // An earlier case froze this neighbor; thaw it and make it mine.
     await db.update(matchRegions).set({ frozenAt: null, iceFactor: 1, evacuatedAt: null }).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, other)));
     await db.transaction((tx) => foundCapital(tx, matchId, me!.id, other, new Date()));
     // The wagon travels from the lower region to the higher one, the case that deadlocked: its destination sorts after the old capital.
@@ -394,7 +394,7 @@ describe("world events", () => {
     const [me] = await db.select().from(players).where(and(eq(players.matchId, matchId), eq(players.isAi, false)));
     const capital = me!.capitalRegionId!;
     const other = regionById(capital)!.neighbors[0]!;
-    // An earlier case froze this neighbour; thaw it so it can take the capital.
+    // An earlier case froze this neighbor; thaw it so it can take the capital.
     await db.update(matchRegions).set({ frozenAt: null, iceFactor: 1, evacuatedAt: null }).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, other)));
     await db.transaction((tx) => foundCapital(tx, matchId, me!.id, other, new Date()));
     await db.update(players).set({ capitalRegionId: capital }).where(eq(players.id, me!.id));
@@ -435,7 +435,7 @@ describe("world events", () => {
     const [n1, n2] = present.map((r) => r.regionId);
     expect(n2, "two nearby regions to hand over").toBeTruthy();
     await db.update(players).set({ eliminatedAt: null, capitalRegionId: base }).where(eq(players.id, me!.id));
-    // The capital must have a row (a real capital always does); the neighbour picked here may be untouched land.
+    // The capital must have a row (a real capital always does); the neighbor picked here may be untouched land.
     await db.insert(matchRegions).values({ matchId, regionId: base, assignment: { ...balance.start.assignment }, settledAt: at }).onConflictDoNothing();
     for (const r of [base, n1!, n2!]) await db.update(matchRegions).set({ ownerPlayerId: me!.id, isCapital: r === base, frozenAt: null, popWorkers: 20 }).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, r)));
     await db.update(matchRegions).set({ ownerPlayerId: ai!.id, isCapital: false, conquered: true }).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, base)));

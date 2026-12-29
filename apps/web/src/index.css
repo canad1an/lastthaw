@@ -179,7 +179,7 @@ input[type="radio"] {
   border-color: rgba(125, 211, 252, 0.7);
 }
 
-/* Hero map: regions are drawn in ice or land colour as the month advances. */
+/* Hero map: regions are drawn in ice or land color as the month advances. */
 .region-land {
   fill: #2f6b3a;
   stroke: #0b1a2b;

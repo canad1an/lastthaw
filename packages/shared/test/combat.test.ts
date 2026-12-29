@@ -38,7 +38,7 @@ describe("resolveCombat", () => {
 });
 
 describe("findRoute", () => {
-  it("finds a land route between neighbours and a longer one across a continent", () => {
+  it("finds a land route between neighbors and a longer one across a continent", () => {
     const [a] = allRegions().filter((r) => r.neighbors.length > 0);
     const n = a!.neighbors[0]!;
     const r = findRoute(a!.id, n, false)!;

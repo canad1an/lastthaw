@@ -267,7 +267,7 @@ export async function economicPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
     db
       .select({ regionId: jobs.regionId, kind: jobs.kind, refId: jobs.refId, waitingFor: jobs.waitingFor, startsAt: jobs.startsAt })
       .from(jobs)
-      .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+      .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
   let pending = await loadPending();
   const skip = new Set(settings.skipRegions);
   const skipped: Record<string, number> = {};
@@ -523,7 +523,7 @@ const LOYALTY_BUILDINGS = ["temple", "cathedral"] as const;
 /**
  * Guard loyalty, the first thing in the Economic advisor's pass. A region is at risk when its loyalty is low or the
  * loyalty it is heading to is (balance.advisors.economic.atRiskLoyalty / atRiskTarget). For each, lowest first:
- *  1. its Temple, then the next Cathedral, is queued if missing, making room by cancelling the last build not yet
+ *  1. its Temple, then the next Cathedral, is queued if missing, making room by canceling the last build not yet
  *     started, and moved to the front of the queue;
  *  2. the materials routes bound there take the next free convoy, a few past the empire's cap;
  *  3. a conquered region short of occupiers is sent idle settlers from the nearest regions (settlers arriving in a

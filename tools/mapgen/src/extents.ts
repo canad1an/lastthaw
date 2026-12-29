@@ -1,7 +1,7 @@
 /**
  * Post-processing for world.json: derive each region's northern and southern
  * latitude extent from its projected SVG path, so the ice can taper across a
- * region instead of freezing it all at once at its centre.
+ * region instead of freezing it all at once at its center.
  * Run: npx tsx tools/mapgen/src/extents.ts
  */
 import { readFileSync, writeFileSync } from "node:fs";

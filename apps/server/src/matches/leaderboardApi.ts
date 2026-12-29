@@ -91,7 +91,7 @@ export async function leaderboardRoutes(app: FastifyInstance, opts: { db: Db }) 
       await db
         .select()
         .from(jobs)
-        .where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "build"), eq(jobs.refId, balance.win.wonderBuilding), isNull(jobs.completedAt), isNull(jobs.cancelledAt)))
+        .where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "build"), eq(jobs.refId, balance.win.wonderBuilding), isNull(jobs.completedAt), isNull(jobs.canceledAt)))
     ).map((j) => ({ playerId: j.playerId, playerName: nameOf.get(j.playerId ?? "") ?? "?", regionId: member ? j.regionId : null, regionName: member ? (regionById(j.regionId ?? "")?.name ?? j.regionId) : "a capital", endsAt: j.endsAt.toISOString(), waiting: !!j.waitingFor }));
     return {
       match: { id: m.id, slug: m.slug ?? m.id, name: m.name, status: m.status, speed: m.speed, day, iceLatitude: iceLatitudeOnDay(day), totalRegions: total, winnerPlayerId: m.winnerPlayerId, survival: balance.win.survival, wonderName: buildingById.get(balance.win.wonderBuilding)?.name ?? "wonder" },

@@ -1,5 +1,5 @@
 """
-Summarise a high-speed test match recorded by apps/server/src/scripts/snapshot.ts.
+Summarize a high-speed test match recorded by apps/server/src/scripts/snapshot.ts.
 
   python -I tools/mapgen/src/paceReport.py <out.jsonl>
 

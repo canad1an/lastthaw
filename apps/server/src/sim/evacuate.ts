@@ -12,7 +12,7 @@ import { httpError, sendArmy, type CommandContext } from "./commands.js";
  */
 export async function evacuateRegion(ctx: CommandContext, regionId: string, toRegionId: string) {
   const { db, m, p } = ctx;
-  // Occupiers become ordinary travellers; settle first so stock is current.
+  // Occupiers become ordinary travelers; settle first so stock is current.
   const snapshot = await db.transaction(async (tx) => {
     const row = await settleAndLockRegion(tx, m.id, regionId, matchNow(m), m.speed, resourceMultOf(m));
     if (row.ownerPlayerId !== p.id) throw httpError(403, "not your region");

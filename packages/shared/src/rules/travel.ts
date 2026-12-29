@@ -223,7 +223,7 @@ export function missionLabel(mission: string, units?: Record<string, number>): s
       return "Airstrike";
     case "transport": {
       if (units?.transport_plane) return "Transport planes";
-      if (units?.lorry) return "Trucks";
+      if (units?.truck) return "Trucks";
       if (units?.train) return "Trains";
       if (units?.freight_wagon) return "Freight wagons";
       if (units?.wagon) return "Wagons";
@@ -264,7 +264,7 @@ export function seaLegsOf(path: readonly string[]): string[] {
 
 /**
  * A voyage: the shortest way by sea alone from one coast to another, lane to lane along the coasts. Each lane costs its length at the sea factor,
- * cheaper with a harbour at one or both of its ends. Null when no such chain of lanes exists.
+ * cheaper with a harbor at one or both of its ends. Null when no such chain of lanes exists.
  */
 export function seaPath(from: string, to: string, harbors?: ReadonlySet<string>): Route | null {
   if (from === to) return null;
@@ -312,12 +312,12 @@ export function seaPath(from: string, to: string, harbors?: ReadonlySet<string>)
 /**
  * The next place goods bound for `to` go from `from`, with no hauler ever crossing water. By land all the way: the
  * destination itself. Otherwise the way may hold exactly one sea lane: a land hauler carries the goods to the near
- * harbour, a ship takes them across, a land hauler carries them on. The hop is the first of those that is not here;
+ * harbor, a ship takes them across, a land hauler carries them on. The hop is the first of those that is not here;
  * `relay` says the goods are handed over there rather than delivered. Null when no such way exists (two crossings).
  * With `landable` (the player's own or an ally's regions) the way is chosen by risk as well as distance: every region
  * a land leg enters that is not landable weighs balance.travel.unfriendlyRiskKm more, so goods for a far holding take
- * ship from a harbour of the player's rather than march through strangers' land, even where a land route exists. A
- * voyage that would land at a harbour it does not allow sails on to the destination itself if it has a coast.
+ * ship from a harbor of the player's rather than march through strangers' land, even where a land route exists. A
+ * voyage that would land at a harbor it does not allow sails on to the destination itself if it has a coast.
  * The sea is preferred over a land route only when `preferSea` says the player has cargo ships to carry the goods; a
  * player without any keeps to land wherever land goes. `bySea` says the leg from here to the hop is sailed.
  */
@@ -330,14 +330,14 @@ export function nextHopTo(from: string, to: string, landable?: (regionId: string
   const way = oneCrossing(from, to, landable ?? (() => true), risk);
   if (!way || way.seaStart < 0) return byLand;
   if (land && (land.weight ?? land.cost) <= way.weight) return byLand;
-  // At the near harbour already: the voyage's far end is the hop. Else the near harbour is.
+  // At the near harbor already: the voyage's far end is the hop. Else the near harbor is.
   const hop = way.seaStart === 0 ? way.path[way.seaEnd]! : way.path[way.seaStart]!;
   return { hop, relay: hop !== to, bySea: way.seaStart === 0 };
 }
 
 /**
- * The best way from one region to another with at most one sea crossing: overland to a harbour (here, or one the
- * player may hand goods over at), one voyage lane to lane, then overland on from where it lands (a harbour the
+ * The best way from one region to another with at most one sea crossing: overland to a harbor (here, or one the
+ * player may hand goods over at), one voyage lane to lane, then overland on from where it lands (a harbor the
  * player may unload at, or the destination itself). Dijkstra over (region, stage) with stage 0 before the voyage,
  * 1 at sea and 2 after landing, so the cheapest such way is found even where a cheaper way would need two crossings
  * (Tunisia to India: over the Mediterranean, then again from the Red Sea). Land legs weigh their risk too. Returns the
@@ -376,7 +376,7 @@ function oneCrossing(from: string, to: string, landable: (regionId: string) => b
     };
     // Overland: before the voyage, or on from a landing where the goods may be handed over.
     if (stage !== 1 || landable(id)) for (const n of r.neighbors) step(n, stage === 0 ? 0 : 2, edgeCost(id, n, false) + (risk ? risk(n) : 0));
-    // By sea: setting out from here or a harbour where the goods may be handed over, or sailing on.
+    // By sea: setting out from here or a harbor where the goods may be handed over, or sailing on.
     if (stage === 1 || (stage === 0 && (id === from || landable(id))))
       for (const n of r.seaRoutes) {
         const leaving = r.laneCoasts?.[n] ?? -1;

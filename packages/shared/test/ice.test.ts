@@ -21,7 +21,7 @@ import { iceExposure, iceDaysFor } from "../src/rules/ice.js";
 
 describe("ice taper", () => {
   const region = { lat: 55, latNorth: 60, latSouth: 49 };
-  it("is untouched before the line reaches the tip, frozen past the centre, tapered between", () => {
+  it("is untouched before the line reaches the tip, frozen past the center, tapered between", () => {
     expect(iceExposure(region, 0)).toEqual({ frozen: false, factor: 1, touched: false });
     const day = iceDaysFor(region);
     expect(day.touch!).toBeLessThan(day.freeze!);

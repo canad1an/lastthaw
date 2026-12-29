@@ -438,7 +438,7 @@ describe("api routes", () => {
     expect((await Ben.call("POST", `/api/matches/${gameId}/join`, { inviteCode: code })).statusCode).toBe(409);
   });
 
-  it("a build takes its cost from the region, and cancelling gives back only that", async () => {
+  it("a build takes its cost from the region, and canceling gives back only that", async () => {
     const state = matchStateView.parse((await Ann.call("GET", `/api/matches/${gameId}/state`)).json());
     const cap = state.me.capitalRegionId!;
     const stockAt = async () => (await db.select({ food: matchRegions.food, wood: matchRegions.wood, stone: matchRegions.stone }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap))))[0]!;
@@ -446,7 +446,7 @@ describe("api routes", () => {
     await db.update(matchRegions).set({ food: 1000, wood: 1000, stone: 800 }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
     const res = await Ann.call("POST", `/api/matches/${gameId}/regions/${cap}/build`, { buildingId: "huts" });
     expect(res.statusCode, res.body).toBe(200);
-    const [job] = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, cap), eq(jobs.refId, "huts"), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`)).orderBy(desc(jobs.createdAt)).limit(1);
+    const [job] = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, cap), eq(jobs.refId, "huts"), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`)).orderBy(desc(jobs.createdAt)).limit(1);
     const cost = (job!.payload as { cost: Record<string, number> }).cost;
     const after = await stockAt();
     // A few seconds of production may come in; the cost itself must be gone.
@@ -506,7 +506,7 @@ describe("api routes", () => {
       expect(sent.find((x) => x.playerId === benId)?.subject).toMatch(/25% built.*Take .* to stop it/);
       expect(sent.find((x) => x.playerId === state.me.playerId)?.subject).toMatch(/^Your .*25% built/);
     } finally {
-      await db.update(jobs).set({ cancelledAt: new Date() }).where(eq(jobs.id, j!.id));
+      await db.update(jobs).set({ canceledAt: new Date() }).where(eq(jobs.id, j!.id));
     }
     expect(matchStateView.parse((await Ben.call("GET", `/api/matches/${gameId}/state`)).json()).wonders).toEqual([]);
   });
@@ -517,7 +517,7 @@ describe("api routes", () => {
     const benState = matchStateView.parse((await Ben.call("GET", `/api/matches/${gameId}/state`)).json());
     const benCap = benState.me.capitalRegionId!;
     const base = `/api/matches/${gameId}`;
-    // Assignments are normalised to a whole, not refused.
+    // Assignments are normalized to a whole, not refused.
     expect((await Ann.call("POST", `${base}/regions/${cap}/assign`, { food: 0.5, wood: 0.5, stone: 0.5 })).statusCode).toBe(200);
     const mine = matchStateView.parse((await Ann.call("GET", `${base}/state`)).json()).owned.find((o) => o.regionId === cap)!;
     expect(mine.assignment.food + mine.assignment.wood + mine.assignment.stone).toBeCloseTo(1);
@@ -560,7 +560,7 @@ describe("api routes", () => {
       const withHorses = await Ann.call("POST", `${base}/regions/${cap}/train`, { unitId: "chariot", qty: 1 });
       expect(withHorses.statusCode, withHorses.body).toBe(200);
       // Put Ann back as she was for the tests that follow.
-      await db.update(jobs).set({ cancelledAt: new Date() }).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, annRow!.id), eq(jobs.kind, "train"), sql`${jobs.completedAt} is null`));
+      await db.update(jobs).set({ canceledAt: new Date() }).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, annRow!.id), eq(jobs.kind, "train"), sql`${jobs.completedAt} is null`));
       await db.delete(playerTechs).where(and(eq(playerTechs.playerId, annRow!.id), eq(playerTechs.techId, "the_wheel")));
       await db.update(players).set({ age: annRow!.age }).where(eq(players.id, annRow!.id));
       await db.update(matchRegions).set({ special: capRow!.special, food: capRow!.food, wood: capRow!.wood, popWorkers: capRow!.popWorkers }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
@@ -677,9 +677,9 @@ describe("api routes", () => {
     const base = `/api/matches/${gameId}`;
     const before = matchStateView.parse((await Ann.call("GET", `${base}/state`)).json());
     const cap = before.me.capitalRegionId!;
-    const neighbours = regionById(cap)!.neighbors;
+    const neighbors = regionById(cap)!.neighbors;
     await db.update(matchRegions).set({ buildings: sql`${matchRegions.buildings} || '{"watchtower": 1}'::jsonb` }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
-    const rows = await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), inArray(matchRegions.regionId, neighbours), sql`${matchRegions.ownerPlayerId} is distinct from ${before.me.playerId}`));
+    const rows = await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), inArray(matchRegions.regionId, neighbors), sql`${matchRegions.ownerPlayerId} is distinct from ${before.me.playerId}`));
     const after = matchStateView.parse((await Ann.call("GET", `${base}/state`)).json());
     for (const r of rows) {
       const s = after.sighted.find((x) => x.regionId === r.regionId);
@@ -974,7 +974,7 @@ describe("api routes", () => {
 
       // A build queued while the convoy is still collecting: its stone rides along on the pending call, its wood waits for the next convoy.
       const nowIso = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json()).match.now;
-      // (D and the capital gathered a little while the haulers travelled; empty both so the goods come from S and S2 again.)
+      // (D and the capital gathered a little while the haulers traveled; empty both so the goods come from S and S2 again.)
       await db.update(matchRegions).set({ wood: 0, stone: 0, settledAt: new Date(nowIso) }).where(and(eq(matchRegions.matchId, gameId), inArray(matchRegions.regionId, [D, benCap])));
       // Each source gathered a little of the other's resource meanwhile; clear that so each can only supply its own, and the split is known.
       await db.update(matchRegions).set({ [start === S ? "stone" : "wood"]: 0, settledAt: new Date(nowIso) }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, start)));
@@ -1040,7 +1040,7 @@ describe("api routes", () => {
       const [after2] = await db.select().from(jobs).where(eq(jobs.id, job2));
       expect(after2!.waitingFor).toEqual(startHeld);
 
-      // Cancelling the second build puts its waiting goods back on the shelf at the source and drops that route.
+      // Canceling the second build puts its waiting goods back on the shelf at the source and drops that route.
       // Settle the source first: the cancel settles hours of production before refunding, which would otherwise swamp the comparison.
       const { settleAndLockRegion } = await import("../src/sim/regions.js");
       const [mrow] = await db.select().from(matches).where(eq(matches.id, gameId));
@@ -1063,7 +1063,7 @@ describe("api routes", () => {
       const cleared = await Ben.call("POST", `${base}/builds/clean-slate`, { routes: false });
       expect(cleared.statusCode, cleared.body).toBe(200);
       expect((cleared.json() as { builds: number }).builds).toBeGreaterThanOrEqual(1);
-      expect((await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.kind, "build"), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`))).length).toBe(0);
+      expect((await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.kind, "build"), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`))).length).toBe(0);
       expect((await routesTo(D)).filter((r) => r.forJobId)).toEqual([]);
       // Training is supplied the same way: D has nothing, so the warriors' food and wood are set aside elsewhere and routed in.
       const trained = await Ben.call("POST", `${base}/regions/${D}/train`, { unitId: "warrior", qty: 2 });
@@ -1121,7 +1121,7 @@ describe("api routes", () => {
     const benPid = benState.me.playerId;
     const atMatchNow = new Date(benState.match.now);
     const taken = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(eq(matchRegions.matchId, gameId))).map((r) => r.regionId));
-    // An island with no land neighbours, and two free regions on lanes to it (or to each other) for the port and the ship yard.
+    // An island with no land neighbors, and two free regions on lanes to it (or to each other) for the port and the ship yard.
     const islands = allRegions().filter((r) => r.neighbors.length === 0 && r.seaRoutes.length > 0 && !taken.has(r.id));
     const pick = islands.map((isle) => ({ isle, ports: isle.seaRoutes.filter((id) => !taken.has(id)) })).find((x) => x.ports.length >= 1);
     expect(pick, "a free island with a free port across its lane").toBeTruthy();
@@ -1172,23 +1172,23 @@ describe("api routes", () => {
     }
   });
 
-  it("nothing walks on water: goods for an island go by land to the harbour, by ship across, and a wagon is refused the crossing", async () => {
+  it("nothing walks on water: goods for an island go by land to the harbor, by ship across, and a wagon is refused the crossing", async () => {
     const base = `/api/matches/${gameId}`;
     const benState = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json());
     const benPid = benState.me.playerId;
     const atMatchNow = new Date(benState.match.now);
     const taken = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(eq(matchRegions.matchId, gameId))).map((r) => r.regionId));
-    // An island, a free harbour across its lane, and a free inland neighbour of that harbour with no lane of its own to the island.
+    // An island, a free harbor across its lane, and a free inland neighbor of that harbor with no lane of its own to the island.
     let found: { isle: string; port: string; inland: string } | null = null;
     for (const isle of allRegions().filter((r) => r.neighbors.length === 0 && !taken.has(r.id))) {
       for (const port of isle.seaRoutes.filter((id) => !taken.has(id) && distanceKm(isle.id, id) <= 2500)) {
-        // Truly inland: a land neighbour of the harbour with no coast of its own, so its goods must go by land to the harbour.
+        // Truly inland: a land neighbor of the harbor with no coast of its own, so its goods must go by land to the harbor.
         const inland = regionById(port)!.neighbors.find((id) => !taken.has(id) && regionById(id)!.seaRoutes.length === 0);
         if (inland) { found = { isle: isle.id, port, inland }; break; }
       }
       if (found) break;
     }
-    expect(found, "island, harbour and inland source").toBeTruthy();
+    expect(found, "island, harbor and inland source").toBeTruthy();
     const { isle, port, inland } = found!;
     const claim = async (regionId: string, set: Partial<typeof matchRegions.$inferInsert>) => {
       await db
@@ -1213,33 +1213,33 @@ describe("api routes", () => {
       const refused = await Ben.call("POST", `${base}/regions/${port}/send`, { mission: "transport", targetRegionId: isle, units: { cog: 0, wagon: 1 }, people: 0, cargo: {} });
       expect(refused.statusCode).toBe(400);
       expect(refused.body).toMatch(/ship/);
-      // A build on the island: the inland source gets a leg to the harbour, bound for the island.
+      // A build on the island: the inland source gets a leg to the harbor, bound for the island.
       const built = await Ben.call("POST", `${base}/regions/${isle}/build`, { buildingId: "lumber_camp" });
       expect(built.statusCode, built.body).toBe(200);
       const { jobId } = built.json() as { jobId: string };
       const legs = await db.select().from(tradeRoutes).where(and(eq(tradeRoutes.matchId, gameId), eq(tradeRoutes.forJobId, jobId)));
       const fromInland = legs.find((r) => r.fromRegionId === inland);
       expect(fromInland, JSON.stringify(legs.map((r) => [r.fromRegionId, r.toRegionId, r.relayTo]))).toBeTruthy();
-      // The harbour the planner picks is whichever coast is cheapest to reach by land with a lane on to the island.
+      // The harbor the planner picks is whichever coast is cheapest to reach by land with a lane on to the island.
       const hub = fromInland!.toRegionId;
       expect(seaPath(hub, isle), `${hub} has a voyage to ${isle}`).not.toBeNull();
       expect(fromInland!.relayTo).toBe(isle);
       if (hub !== port) await claim(hub, { units: { cog: 2 } });
-      // The wagons carry to the harbour by land only.
+      // The wagons carry to the harbor by land only.
       await runTradeRoutes(db, pub, logger);
       const toPort = await db.select().from(armies).where(and(eq(armies.matchId, gameId), eq(armies.playerId, benPid), eq(armies.mission, "transport"), eq(armies.originRegionId, inland), eq(armies.status, "outbound")));
       expect(toPort.length, JSON.stringify(await db.select({ r: tradeRoutes.lastResult }).from(tradeRoutes).where(eq(tradeRoutes.forJobId, jobId)))).toBe(1);
       expect(toPort[0]!.units.wagon).toBeGreaterThanOrEqual(1);
       expect(toPort[0]!.stops[toPort[0]!.stops.length - 1]!.regionId).toBe(hub);
       expect(seaLegsOf(toPort[0]!.path)).toEqual([]);
-      // At the harbour the goods are handed over to the sea leg, not put in the stores.
+      // At the harbor the goods are handed over to the sea leg, not put in the stores.
       await landFast(toPort[0]!.id);
       const [landed] = await db.select({ status: armies.status, cargo: armies.cargo }).from(armies).where(eq(armies.id, toPort[0]!.id));
       expect(landed!.status).toBe("returning");
       expect(Object.values(landed!.cargo).reduce((a, b) => a + b, 0)).toBe(0);
       const [seaLeg] = await db.select().from(tradeRoutes).where(and(eq(tradeRoutes.matchId, gameId), eq(tradeRoutes.fromRegionId, hub), eq(tradeRoutes.toRegionId, isle), eq(tradeRoutes.forJobId, jobId)));
       expect(seaLeg, "the sea leg").toBeTruthy();
-      // Everything the wagons brought is in the sea leg's hold, none of it in the harbour's stores.
+      // Everything the wagons brought is in the sea leg's hold, none of it in the harbor's stores.
       const brought = toPort[0]!.stops[0]!.take;
       for (const [k, v] of Object.entries(brought)) expect(seaLeg!.held[k] ?? 0).toBeGreaterThanOrEqual(v);
       // The cogs take it across, and the build gets its materials.
@@ -1329,11 +1329,11 @@ describe("api routes", () => {
       // The region slips away (as after a rebellion that left the queue behind): the sweep clears it.
       await db.update(matchRegions).set({ ownerPlayerId: null }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, lost.regionId)));
       expect(await cancelJobsInLostRegions(db)).toBeGreaterThan(0);
-      const [job] = await db.select({ cancelledAt: jobs.cancelledAt }).from(jobs).where(eq(jobs.id, jobId));
-      expect(job!.cancelledAt, "the build is cancelled").not.toBeNull();
+      const [job] = await db.select({ canceledAt: jobs.canceledAt }).from(jobs).where(eq(jobs.id, jobId));
+      expect(job!.canceledAt, "the build is canceled").not.toBeNull();
       expect(await db.select().from(tradeRoutes).where(and(eq(tradeRoutes.matchId, gameId), eq(tradeRoutes.forJobId, jobId)))).toHaveLength(0);
       for (const [id, held] of heldAt) if (held > 0) expect(await stockAt(id), "what was set aside is back").toBeGreaterThanOrEqual((before.get(id) ?? 0) + held - 1);
-      const open = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, lost.regionId), inArray(jobs.kind, ["build", "train"]), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+      const open = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, lost.regionId), inArray(jobs.kind, ["build", "train"]), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
       expect(open).toHaveLength(0);
     } finally {
       await db.update(matchRegions).set({ ownerPlayerId: benPid }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, lost.regionId)));
@@ -1399,7 +1399,7 @@ describe("api routes", () => {
     const benPid = ben.me.playerId;
     const now = Date.parse(ben.match.now);
     const taken = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), sql`${matchRegions.ownerPlayerId} is not null`))).map((r) => r.regionId));
-    // Two free neighbours for Ben.
+    // Two free neighbors for Ben.
     const a = allRegions().find((r) => !taken.has(r.id) && r.neighbors.some((n) => !taken.has(n)))!;
     const b = a.neighbors.find((n) => !taken.has(n))!;
     const claim = (id: string, buildings: Record<string, number>, units: Record<string, number> = {}) =>
@@ -1445,12 +1445,12 @@ describe("api routes", () => {
       const [converted] = await db.select({ buildings: matchRegions.buildings }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, b)));
       expect(converted!.buildings).toEqual({ roads: 1 });
 
-      // And a Roads level 2 still queued from then is cancelled, its payment handed back.
+      // And a Roads level 2 still queued from then is canceled, its payment handed back.
       await db.update(matchRegions).set({ stone: 0 }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, b)));
       const [old] = await db.insert(jobs).values({ matchId: gameId, playerId: benPid, regionId: b, kind: "build", refId: "roads", level: 2, payload: { cost: { stone: 300 }, paid: { stone: 300 } }, startsAt: new Date(Date.now() + 3600_000), endsAt: new Date(Date.now() + 7200_000) }).returning();
       expect(await cancelObsoleteLevels(db)).toBeGreaterThanOrEqual(1);
       const [gone] = await db.select().from(jobs).where(eq(jobs.id, old!.id));
-      expect(gone!.cancelledAt).not.toBeNull();
+      expect(gone!.canceledAt).not.toBeNull();
       const [after] = await db.select({ stone: matchRegions.stone }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, b)));
       expect(after!.stone).toBeGreaterThanOrEqual(299);
     } finally {
@@ -1504,13 +1504,13 @@ describe("api routes", () => {
     const benPid = benState.me.playerId;
     const atMatchNow = new Date(benState.match.now);
     const held = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(eq(matchRegions.matchId, gameId))).map((r) => r.regionId));
-    // A full region of Ben's and an empty, evacuated neighbour: without the rule the neighbour is the neediest.
+    // A full region of Ben's and an empty, evacuated neighbor: without the rule the neighbor is the neediest.
     const pair = allRegions()
       .filter((r) => !held.has(r.id))
       .map((r) => ({ full: r.id, empty: r.neighbors.find((n) => !held.has(n)) ?? "" }))
       // By land from the capital: caravans do not cross the sea, so an island would send nothing.
       .find((x) => x.empty && !!findRoute(x.full, benState.me.capitalRegionId!, false))!;
-    expect(pair, "two empty neighbours").toBeTruthy();
+    expect(pair, "two empty neighbors").toBeTruthy();
     const rows = [
       { regionId: pair.full, units: { caravan: 10 }, food: 1e6, wood: 1e6, stone: 1e6, evacuatedAt: null },
       { regionId: pair.empty, units: {}, food: 0, wood: 0, stone: 0, evacuatedAt: atMatchNow },
@@ -1582,7 +1582,7 @@ describe("api routes", () => {
     const annPid = benState.me.playerId;
     const atMatchNow = new Date(benState.match.now);
     const Attacker = Ben;
-    // A free neighbour of the attacker's capital, given to the other player as the target.
+    // A free neighbor of the attacker's capital, given to the other player as the target.
     const near: string[] = [];
     {
       const seen = new Set([annCap]);
@@ -1671,7 +1671,7 @@ describe("api routes", () => {
       expect(there).toMatchObject({ popOccupiers: 6, popSoldiers: 70, units: { rifleman: 60, settler: 10 }, settlersHeld: 10 });
       expect(await newest()).toContain(`5 settlers arrived in ${name} and stayed settlers`);
 
-      // An order on the road from before the choice existed: the column's default, today's behaviour.
+      // An order on the road from before the choice existed: the column's default, today's behavior.
       const now = new Date(matchStateView.parse((await Ben.call("GET", `${base}/state`)).json()).match.now);
       const soon = new Date(now.getTime() + 60_000);
       const [old] = await db.insert(armies).values({ matchId: gameId, playerId: pid, mission: "move", originRegionId: home, targetRegionId: staging, units: { settler: 1 }, cargo: {}, path: [home, staging], status: "outbound", departsAt: now, arrivesAt: soon }).returning();
@@ -1727,7 +1727,7 @@ describe("api routes", () => {
     const st = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json());
     const pid = st.me.playerId;
     const held = new Set((await db.select({ id: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), sql`(${matchRegions.ownerPlayerId} is not null or ${matchRegions.frozenAt} is not null)`))).map((r) => r.id));
-    // Two neighbouring regions nobody holds: one is Ben's staging ground for this test, the other the target.
+    // Two neighboring regions nobody holds: one is Ben's staging ground for this test, the other the target.
     const cap = allRegions().map((r) => r.id).find((id) => !held.has(id) && regionById(id)!.neighbors.some((n) => !held.has(n)))!;
     const R = regionById(cap)!.neighbors.find((n) => !held.has(n))!;
     const at = (id: string) => and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, id));
@@ -1858,7 +1858,7 @@ describe("api routes", () => {
       st = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json());
       expect(st.advisors[0]!.settings).toMatchObject({ minLevels: { quarry: 1 }, population: "balanced" });
 
-      // A pass: a Quarry is queued wherever one is missing and can stand; a second pass straight away is refused.
+      // A pass: a Quarry is queued wherever one is missing and can stand; a second pass right away is refused.
       const lacking = st.owned.filter((o) => !(o.buildings.quarry ?? 0)).length;
       expect(lacking).toBeGreaterThan(0);
       // Passes wait for the first slice of the wage: hiring is free, so nothing runs until the tick has charged it.
@@ -1873,7 +1873,7 @@ describe("api routes", () => {
       expect(run.statusCode, run.body).toBe(200);
       const report = (run.json() as { report: { queued: number; skipped: Record<string, number> } }).report;
       expect(report.queued).toBeGreaterThan(0);
-      const quarryJobs = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.kind, "build"), eq(jobs.refId, "quarry"), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+      const quarryJobs = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.kind, "build"), eq(jobs.refId, "quarry"), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
       expect(quarryJobs.length).toBe(report.queued);
       expect((await forcePassAs(ben, "economic", gameId)).statusCode).toBe(429);
       // Local first, never rationed: a region that can pay for three levels of Huts from its own stores gets all three queued in one pass.
@@ -1890,7 +1890,7 @@ describe("api routes", () => {
         await db.update(advisors).set({ lastPassAt: null }).where(and(eq(advisors.matchId, gameId), eq(advisors.playerId, benPid)));
         const runH = await forcePassAs(ben, "economic", gameId);
         expect(runH.statusCode, runH.body).toBe(200);
-        const hutJobs = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.regionId, cap), eq(jobs.kind, "build"), eq(jobs.refId, "huts"), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+        const hutJobs = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.regionId, cap), eq(jobs.kind, "build"), eq(jobs.refId, "huts"), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
         expect(hutJobs.length, `levels queued: ${hutJobs.map((j) => j.level).join(", ")}`).toBe(3);
         expect(hutJobs.every((j) => !j.waitingFor)).toBe(true);
         // Her history has a line for each of them.
@@ -1916,9 +1916,9 @@ describe("api routes", () => {
         await db.update(advisors).set({ lastPassAt: null }).where(and(eq(advisors.matchId, gameId), eq(advisors.playerId, benPid)));
         const runC = await forcePassAs(ben, "economic", gameId);
         expect(runC.statusCode, runC.body).toBe(200);
-        const waiting = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.regionId, poor!.regionId), eq(jobs.kind, "build"), eq(jobs.refId, "huts"), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+        const waiting = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.regionId, poor!.regionId), eq(jobs.kind, "build"), eq(jobs.refId, "huts"), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
         expect(waiting.length, "several levels queued for convoys in one pass").toBeGreaterThan(1);
-        await db.update(jobs).set({ cancelledAt: new Date() }).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.regionId, poor!.regionId), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+        await db.update(jobs).set({ canceledAt: new Date() }).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.regionId, poor!.regionId), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
         expect((await Ben.call("PUT", `${base}/advisors/economic/settings`, { minLevels: { quarry: 1 }, useOtherRegions: true, skipRegions: [], population: "balanced" })).statusCode).toBe(200);
       }
 
@@ -1936,7 +1936,7 @@ describe("api routes", () => {
           await db.update(advisors).set({ lastPassAt: null }).where(and(eq(advisors.matchId, gameId), eq(advisors.playerId, benPid)));
           const run = await forcePassAs(ben, "economic", gameId);
           expect(run.statusCode, run.body).toBe(200);
-          const forges = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, bare.regionId), eq(jobs.refId, "forge"), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+          const forges = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, bare.regionId), eq(jobs.refId, "forge"), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
           expect(forges.length, "no Forge where there is no iron").toBe(0);
           expect((run.json() as { report: { skipped: Record<string, number> } }).report.skipped.worksNothing).toBeGreaterThan(0);
           await db.update(players).set({ age: benRow!.age }).where(eq(players.id, benPid));
@@ -1959,7 +1959,7 @@ describe("api routes", () => {
           const run = await forcePassAs(ben, "economic", gameId);
           expect(run.statusCode, run.body).toBe(200);
           const report = (run.json() as { report: { skipped: Record<string, number>; suggestions: { text: string }[] } }).report;
-          const forges = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, ore.regionId), eq(jobs.refId, "forge"), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+          const forges = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, ore.regionId), eq(jobs.refId, "forge"), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
           expect(forges.length, "no Forge spends the reserved iron").toBe(0);
           expect(report.skipped.save_iron).toBeGreaterThan(0);
           expect(report.suggestions.some((x) => /the reserve you set/.test(x.text))).toBe(true);
@@ -1994,17 +1994,17 @@ describe("api routes", () => {
         await db.update(advisors).set({ lastPassAt: null }).where(and(eq(advisors.matchId, gameId), eq(advisors.playerId, benPid)));
         const run = await forcePassAs(ben, "economic", gameId);
         expect(run.statusCode, run.body).toBe(200);
-        const queued = await db.select({ refId: jobs.refId }).from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, fresh.id), eq(jobs.kind, "build"), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+        const queued = await db.select({ refId: jobs.refId }).from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, fresh.id), eq(jobs.kind, "build"), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
         const per = kinds.map((k) => queued.filter((j) => j.refId === k).length);
         // More levels asked (25) than the queue holds: every building got its share, none more than a level ahead.
         expect(queued.length, JSON.stringify(per)).toBeGreaterThanOrEqual(kinds.length);
         expect(Math.max(...per) - Math.min(...per), JSON.stringify(per)).toBeLessThanOrEqual(1);
-        await db.update(jobs).set({ cancelledAt: new Date() }).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, fresh.id), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+        await db.update(jobs).set({ canceledAt: new Date() }).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, fresh.id), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
         await db.delete(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, fresh.id)));
         expect((await Ben.call("PUT", `${base}/advisors/economic/settings`, { minLevels: { quarry: 1 }, useOtherRegions: true, skipRegions: [], population: "balanced" })).statusCode).toBe(200);
       }
 
-      // Lowest levels first across the empire: a region at level 3 gets no level 4 while a neighbour still has level 2s to
+      // Lowest levels first across the empire: a region at level 3 gets no level 4 while a neighbor still has level 2s to
       // queue, its queue being full included. And goods already set aside or on the road do not count against the stores twice.
       {
         const taken = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), sql`${matchRegions.ownerPlayerId} is not null`))).map((r) => r.regionId));
@@ -2018,8 +2018,8 @@ describe("api routes", () => {
         }
         const mine = await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.ownerPlayerId, benPid)));
         const skipRegions = mine.map((r) => r.regionId).filter((id) => id !== high && id !== low);
-        const queuedAt = async (regionId: string) => db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, regionId), inArray(jobs.refId, ["huts", "quarry"]), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
-        const clear = () => db.update(jobs).set({ cancelledAt: new Date() }).where(and(eq(jobs.matchId, gameId), inArray(jobs.regionId, [high, low]), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+        const queuedAt = async (regionId: string) => db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, regionId), inArray(jobs.refId, ["huts", "quarry"]), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
+        const clear = () => db.update(jobs).set({ canceledAt: new Date() }).where(and(eq(jobs.matchId, gameId), inArray(jobs.regionId, [high, low]), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
         const pass = async (minLevels: Record<string, number>) => {
           expect((await Ben.call("PUT", `${base}/advisors/economic/settings`, { minLevels, useOtherRegions: true, skipRegions, population: "off", guardLoyalty: false })).statusCode).toBe(200);
           await db.update(advisors).set({ lastPassAt: null }).where(and(eq(advisors.matchId, gameId), eq(advisors.playerId, benPid)));
@@ -2065,7 +2065,7 @@ describe("api routes", () => {
       }
 
       // Guard loyalty: a conquered region at risk of rebelling gets its Temple at the front of the queue, its materials
-      // route marked for the next free convoy, and idle settlers sent from a neighbour to join its occupiers.
+      // route marked for the next free convoy, and idle settlers sent from a neighbor to join its occupiers.
       {
         const mine = await db.select().from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.ownerPlayerId, benPid), eq(matchRegions.isCapital, false), sql`${matchRegions.frozenAt} is null`));
         // The region farthest from the capital: with no occupiers, its loyalty heads furthest down.
@@ -2093,7 +2093,7 @@ describe("api routes", () => {
         await db.update(advisors).set({ lastPassAt: null }).where(and(eq(advisors.matchId, gameId), eq(advisors.playerId, benPid)));
         const runL = await forcePassAs(ben, "economic", gameId);
         expect(runL.statusCode, runL.body).toBe(200);
-        const queue = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, shaky.regionId), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`)).orderBy(asc(jobs.startsAt), asc(jobs.id));
+        const queue = await db.select().from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.regionId, shaky.regionId), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`)).orderBy(asc(jobs.startsAt), asc(jobs.id));
         const waiting = queue.filter((j) => j.waitingFor);
         expect(waiting[0]?.refId, "the Temple is first among the waiting builds").toBe("temple");
         const routes = await db.select().from(tradeRoutes).where(and(eq(tradeRoutes.matchId, gameId), eq(tradeRoutes.playerId, benPid), sql`coalesce(${tradeRoutes.relayTo}, ${tradeRoutes.toRegionId}) = ${shaky.regionId}`, sql`${tradeRoutes.forJobId} is not null`));
@@ -2116,7 +2116,7 @@ describe("api routes", () => {
         const after = await db.select({ priority: tradeRoutes.priority }).from(tradeRoutes).where(and(eq(tradeRoutes.matchId, gameId), eq(tradeRoutes.playerId, benPid), eq(tradeRoutes.priority, true)));
         expect(after.length).toBe(0);
         // Tidy up: the region's queue, and its loyalty back to normal.
-        for (const j of queue) await db.update(jobs).set({ cancelledAt: new Date() }).where(eq(jobs.id, j.id));
+        for (const j of queue) await db.update(jobs).set({ canceledAt: new Date() }).where(eq(jobs.id, j.id));
         await db.update(matchRegions).set({ conquered: shaky.conquered, loyalty: shaky.loyalty, popWorkers: shaky.popWorkers, popOccupiers: shaky.popOccupiers, buildings: shaky.buildings }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, shaky.regionId)));
         if (helper) await db.update(matchRegions).set({ units: helper.units, loyalty: helper.loyalty, conquered: helper.conquered }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, helper.regionId)));
         await db.update(players).set({ age: benRow!.age }).where(eq(players.id, benPid));
@@ -2235,7 +2235,7 @@ describe("api routes", () => {
       expect(valueDrop(bFire, aFire)).toBeLessThan(sliceWorth + 50);
       await db.update(advisors).set({ firedAt: new Date(Date.parse(await nowIso()) - (balance.advisors.rehireCooldownHours + 1) * (3600_000 / benState.match.speed)) }).where(and(eq(advisors.matchId, gameId), eq(advisors.playerId, benPid), eq(advisors.kind, "economic")));
 
-      // No advisor: a crowded capital stays crowded through a tick; with one set to overflow, the surplus spills to a neighbour.
+      // No advisor: a crowded capital stays crowded through a tick; with one set to overflow, the surplus spills to a neighbor.
       await db.update(matchRegions).set({ popWorkers: 600, settledAt: new Date(await nowIso()) }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
       await tickOnce();
       const [still] = await db.select({ popWorkers: matchRegions.popWorkers }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
@@ -2253,7 +2253,7 @@ describe("api routes", () => {
       await tickOnce();
       const [spilled] = await db.select({ popWorkers: matchRegions.popWorkers }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
       expect(spilled!.popWorkers).toBeLessThan(still!.popWorkers);
-      // Nearly full, not over: people still go to a nearly empty neighbour, even a conquest short of occupiers that has a Temple.
+      // Nearly full, not over: people still go to a nearly empty neighbor, even a conquest short of occupiers that has a Temple.
       {
         const st = matchStateView.parse((await Ben.call("GET", `${base}/state`)).json());
         const capRow = st.owned.find((o) => o.regionId === cap)!;
@@ -2265,7 +2265,7 @@ describe("api routes", () => {
         await tickOnce();
         const [fed] = await db.select({ popWorkers: matchRegions.popWorkers }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, nb.regionId)));
         expect(fed!.popWorkers).toBeGreaterThan(3);
-        // The Military advisor test below works this border: give the neighbour back as it was.
+        // The Military advisor test below works this border: give the neighbor back as it was.
         await db.update(matchRegions).set({ popWorkers: nb.popWorkers, popSoldiers: nb.popSoldiers, popOccupiers: nb.popOccupiers, conquered: false, buildings: nb.buildings }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, nb.regionId)));
         await db.update(matchRegions).set({ popWorkers: capRow.popWorkers }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
       }
@@ -2285,10 +2285,10 @@ describe("api routes", () => {
     const fillCap = () => fillEmpire(gameId, benPid, { food: 6000, wood: 12000, stone: 10000, copper: 100, iron: 120 });
     // A weak neutral tribe on free land next to one of Ben's regions: the target.
     const ownedIds = benState.owned.map((o) => o.regionId);
-    // The capital's own neighbours first: the target should sit on the front the capital holds, whatever else Ben picked up elsewhere.
+    // The capital's own neighbors first: the target should sit on the front the capital holds, whatever else Ben picked up elsewhere.
     const around = [...new Set([cap, ...ownedIds].flatMap((id) => regionById(id)?.neighbors ?? []))].filter((n) => !ownedIds.includes(n));
     const taken = new Set((await db.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), inArray(matchRegions.regionId, around), sql`${matchRegions.ownerPlayerId} is not null`))).map((r) => r.regionId));
-    // A target his scouts can walk to from the capital: regions Ben picked up across the sea in other tests have neighbours too.
+    // A target his scouts can walk to from the capital: regions Ben picked up across the sea in other tests have neighbors too.
     const N = around.find((n) => !taken.has(n) && !!findRoute(cap, n, false))!;
     expect(N).toBeTruthy();
     const adj = ownedIds.find((id) => regionById(id)?.neighbors.includes(N))!;
@@ -2296,14 +2296,14 @@ describe("api routes", () => {
       .insert(matchRegions)
       .values({ matchId: gameId, regionId: N, assignment: { ...balance.start.assignment }, settledAt: new Date(await nowIso()), ownerPlayerId: null, popWorkers: 0, units: { warrior: 1 } })
       .onConflictDoUpdate({ target: [matchRegions.matchId, matchRegions.regionId], set: { ownerPlayerId: null, popWorkers: 0, units: { warrior: 1 }, popOccupiers: 0, popSoldiers: 0, buildings: {}, settledAt: new Date(await nowIso()) } });
-    // What Ben knows of it is a rumour of a great band, older than a sighting worth attacking on: whatever an earlier owner
+    // What Ben knows of it is a rumor of a great band, older than a sighting worth attacking on: whatever an earlier owner
     // left in his sightings is gone, the campaign still scouts first, and the border facing it is among the five most exposed
     // however much land Ben picked up in other tests.
-    const rumourAt = new Date(Date.parse(await nowIso()) - (balance.advisors.military.sightingMaxHours + 6) * (3600_000 / benState.match.speed));
+    const rumorAt = new Date(Date.parse(await nowIso()) - (balance.advisors.military.sightingMaxHours + 6) * (3600_000 / benState.match.speed));
     await db
       .insert(regionSightings)
-      .values({ matchId: gameId, playerId: benPid, regionId: N, seenAt: rumourAt, snapshot: { ownerPlayerId: null, units: { warrior: 1000 }, population: 0, buildings: {} } })
-      .onConflictDoUpdate({ target: [regionSightings.matchId, regionSightings.playerId, regionSightings.regionId], set: { seenAt: rumourAt, snapshot: { ownerPlayerId: null, units: { warrior: 1000 }, population: 0, buildings: {} } } });
+      .values({ matchId: gameId, playerId: benPid, regionId: N, seenAt: rumorAt, snapshot: { ownerPlayerId: null, units: { warrior: 1000 }, population: 0, buildings: {} } })
+      .onConflictDoUpdate({ target: [regionSightings.matchId, regionSightings.playerId, regionSightings.regionId], set: { seenAt: rumorAt, snapshot: { ownerPlayerId: null, units: { warrior: 1000 }, population: 0, buildings: {} } } });
     await fillCap();
     const [capRow] = await db.select({ units: matchRegions.units, buildings: matchRegions.buildings }).from(matchRegions).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
     await db.update(matchRegions).set({ units: { ...capRow!.units, tracker: 2 }, popWorkers: 60 }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
@@ -2467,7 +2467,7 @@ describe("api routes", () => {
       const [wagon] = await db.select().from(armies).where(and(eq(armies.matchId, gameId), eq(armies.playerId, benPid), eq(armies.mission, "relocate"), eq(armies.status, "outbound")));
       expect(wagon, JSON.stringify(report.suggestions)).toBeDefined();
       expect(wagon!.targetRegionId).toBe(S);
-      // The warm side: settlers ordered at Manitoba (or already on the road), unless every neighbour is taken, which the report says.
+      // The warm side: settlers ordered at Manitoba (or already on the road), unless every neighbor is taken, which the report says.
       const colony = report.settled > 0 || report.trained >= balance.settle.settlersRequired || report.suggestions.some((s) => /No free land/.test(s.text));
       expect(colony, JSON.stringify(report.suggestions)).toBe(true);
       // Manitoba, safe, is not on the clock and was not touched.
@@ -2518,7 +2518,7 @@ describe("api routes", () => {
       expect(r.statusCode, r.body).toBe(200);
       const report = (r.json() as { report: { researched: number; listed: number; bought: number; suggestions: Array<{ text: string }> } }).report;
       // Research: techs on the way to the next age are queued, prerequisites first.
-      const research = await db.select({ refId: jobs.refId }).from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.kind, "research"), sql`${jobs.completedAt} is null`, sql`${jobs.cancelledAt} is null`));
+      const research = await db.select({ refId: jobs.refId }).from(jobs).where(and(eq(jobs.matchId, gameId), eq(jobs.playerId, benPid), eq(jobs.kind, "research"), sql`${jobs.completedAt} is null`, sql`${jobs.canceledAt} is null`));
       expect(report.researched, JSON.stringify(report.suggestions)).toBeGreaterThan(0);
       expect(research.length).toBeGreaterThanOrEqual(report.researched);
       // Buying: Ann's stone is taken for the waiting order, into the capital.
@@ -2551,7 +2551,7 @@ describe("api routes", () => {
       expect((await Ben.call("POST", `${base}/advisors/chancellor/fire`, {})).statusCode).toBe(200);
     } finally {
       await db.delete(jobs).where(eq(jobs.id, job!.id));
-      await db.update(marketOrders).set({ status: "cancelled" }).where(and(eq(marketOrders.matchId, gameId), eq(marketOrders.status, "open")));
+      await db.update(marketOrders).set({ status: "canceled" }).where(and(eq(marketOrders.matchId, gameId), eq(marketOrders.status, "open")));
     }
   });
 
@@ -2705,8 +2705,8 @@ describe("api routes", () => {
     const cap = benState.me.capitalRegionId!;
     const benPid = benState.me.playerId;
     const nowIso = async () => matchStateView.parse((await Ben.call("GET", `${base}/state`)).json()).match.now;
-    // A free neighbour becomes Ben's, with Roads at both ends and Harness known: the trip there is shorter than the bare map says.
-    // The nearest unclaimed region within three hops (earlier tests took the capital's neighbours).
+    // A free neighbor becomes Ben's, with Roads at both ends and Harness known: the trip there is shorter than the bare map says.
+    // The nearest unclaimed region within three hops (earlier tests took the capital's neighbors).
     const near: string[] = [];
     {
       const seen = new Set([cap]);
@@ -2793,7 +2793,7 @@ describe("api routes", () => {
       expect(army!.path).toEqual([cap, near]);
       expect(army!.arrivesAt.getTime() - army!.departsAt.getTime()).toBeLessThan(travelSeconds(findRoute(cap, near, false)!, unitById.get("warrior")!.speed, state.match.speed) * 1000);
       await db.update(armies).set({ status: "done" }).where(eq(armies.id, army!.id));
-      await db.update(jobs).set({ cancelledAt: new Date() }).where(and(eq(jobs.refId, army!.id), eq(jobs.kind, "mission")));
+      await db.update(jobs).set({ canceledAt: new Date() }).where(and(eq(jobs.refId, army!.id), eq(jobs.kind, "mission")));
     } finally {
       await db.update(players).set({ age: annRow!.age }).where(eq(players.id, annId));
       if (nearOwner) await db.update(players).set({ protectionUntil: nearOwner.protectionUntil }).where(eq(players.id, nearOwner.id));
@@ -2809,18 +2809,18 @@ describe("api routes", () => {
     const actionsBefore = (await db.select().from(playerActions).where(eq(playerActions.userId, annId))).length;
     expect((await Ann.call("PUT", `${base}/notes/no-such-region`, { text: "x" })).statusCode).toBe(404);
     expect((await Out.call("PUT", `${base}/notes/${cap}`, { text: "x" })).statusCode).toBeGreaterThanOrEqual(400);
-    expect((await Ann.call("PUT", `${base}/notes/${cap}`, { text: "x", colour: "pink" })).statusCode).toBe(400);
-    const put = await Ann.call("PUT", `${base}/notes/${cap}`, { text: "  Ben scouted this on day 2  ", colour: "red" });
+    expect((await Ann.call("PUT", `${base}/notes/${cap}`, { text: "x", color: "pink" })).statusCode).toBe(400);
+    const put = await Ann.call("PUT", `${base}/notes/${cap}`, { text: "  Ben scouted this on day 2  ", color: "red" });
     expect(put.statusCode, JSON.stringify(put.json())).toBe(200);
     let notes = matchStateView.parse((await Ann.call("GET", `${base}/state`)).json()).notes;
-    expect(notes).toEqual([expect.objectContaining({ regionId: cap, text: "Ben scouted this on day 2", colour: "red" })]);
+    expect(notes).toEqual([expect.objectContaining({ regionId: cap, text: "Ben scouted this on day 2", color: "red" })]);
     // Ben sees nothing of it (his own scouts' notes from earlier tests are his to keep).
     expect(matchStateView.parse((await Ben.call("GET", `${base}/state`)).json()).notes.filter((n) => n.regionId === cap)).toEqual([]);
     // Saving again replaces, never duplicates; a marker alone is kept; empty text and no marker removes it.
-    expect((await Ann.call("PUT", `${base}/notes/${cap}`, { text: "", colour: "blue" })).statusCode).toBe(200);
+    expect((await Ann.call("PUT", `${base}/notes/${cap}`, { text: "", color: "blue" })).statusCode).toBe(200);
     notes = matchStateView.parse((await Ann.call("GET", `${base}/state`)).json()).notes;
-    expect(notes).toEqual([expect.objectContaining({ regionId: cap, text: "", colour: "blue" })]);
-    expect((await Ann.call("PUT", `${base}/notes/${cap}`, { text: "", colour: null })).statusCode).toBe(200);
+    expect(notes).toEqual([expect.objectContaining({ regionId: cap, text: "", color: "blue" })]);
+    expect((await Ann.call("PUT", `${base}/notes/${cap}`, { text: "", color: null })).statusCode).toBe(200);
     expect(matchStateView.parse((await Ann.call("GET", `${base}/state`)).json()).notes).toEqual([]);
     // Notes are not game commands: they never count toward the per-minute cap.
     expect((await db.select().from(playerActions).where(eq(playerActions.userId, annId))).length).toBe(actionsBefore);

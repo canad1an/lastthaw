@@ -128,7 +128,7 @@ export async function buildStory(db: Db, m: MatchRow, ps: PlayerRow[], standings
   const eliminated = standings.filter((s) => s.eliminated).length;
 
   // The tournaments on either side, for the reader who wants the next story.
-  const neighbours = async (dir: "prev" | "next") => {
+  const neighbors = async (dir: "prev" | "next") => {
     const rows = await db
       .select({ slug: matches.slug, name: matches.name, id: matches.id })
       .from(matches)
@@ -138,7 +138,7 @@ export async function buildStory(db: Db, m: MatchRow, ps: PlayerRow[], standings
     const r = rows[0];
     return r ? { slug: r.slug ?? r.id, name: r.name } : null;
   };
-  const [prev, next] = isTournament(m.settings) ? await Promise.all([neighbours("prev"), neighbours("next")]) : [null, null];
+  const [prev, next] = isTournament(m.settings) ? await Promise.all([neighbors("prev"), neighbors("next")]) : [null, null];
 
   const ended = m.winKind === "ended";
   const winner = ended ? undefined : (standings.find((s) => s.won) ?? standings[0]);

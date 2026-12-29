@@ -32,7 +32,7 @@ export async function alliesOf(db: Tx | Db, matchId: string, playerId: string): 
 
 /**
  * Where a player's goods may be handed over between legs of a journey: their own regions and their allies'.
- * Pass the result to nextHopTo so a ship never tries to unload at a harbour nobody friendly holds.
+ * Pass the result to nextHopTo so a ship never tries to unload at a harbor nobody friendly holds.
  */
 export async function landableFor(db: Tx | Db, matchId: string, playerId: string): Promise<(regionId: string) => boolean> {
   const owners = [playerId, ...(await alliesOf(db, matchId, playerId))];
@@ -43,7 +43,7 @@ export async function landableFor(db: Tx | Db, matchId: string, playerId: string
 
 /**
  * Whether the player has cargo ships (cogs and their successors) anywhere at home: only then do goods take
- * ship over a land route that crosses strangers' country, since without ships they would wait at the harbour forever.
+ * ship over a land route that crosses strangers' country, since without ships they would wait at the harbor forever.
  */
 export async function sailsFor(db: Tx | Db, matchId: string, playerId: string): Promise<boolean> {
   const rows = await db.select({ units: matchRegions.units }).from(matchRegions).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.ownerPlayerId, playerId)));

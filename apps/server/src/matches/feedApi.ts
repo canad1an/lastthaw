@@ -10,7 +10,7 @@ import { milestoneLabel } from "../sim/endgame.js";
 
 /** Event kinds everyone in the match may read, and how each reads as a line of the ticker. */
 export const PUBLIC_KINDS = [
-  "match.started", "ice.advanced", "age.advanced", "milestone", "wonder.started", "win.hold.started", "win.hold.cancelled", "match.finished", "player.eliminated",
+  "match.started", "ice.advanced", "age.advanced", "milestone", "wonder.started", "win.hold.started", "win.hold.canceled", "match.finished", "player.eliminated",
   "storm.warning", "storm.hit", "thaw.pocket", "plague.outbreak", "refugees.arrived", "refugees.lost", "horde.sighted", "boom.found",
   "scout.caught", "expedition.returned", "pact.made", "pact.ending", "tribute.paid", "tribute.refused", "bounty.placed", "bounty.claimed", "objective.won", "mercenaries.hired", "last.stand", "capital.moved", "player.eliminated",
 ] as const;
@@ -27,11 +27,11 @@ export function feedText(kind: string, p: Record<string, unknown>, nameOf: (id: 
     case "milestone": return `${milestoneLabel(String(p.key))}: ${nameOf(p.playerId)}.`;
     case "wonder.started": return `${nameOf(p.playerId)} has begun the ${buildingById.get("great_hearth")?.name ?? "Great Hearth"} in ${region(p.regionId)}.`;
     case "win.hold.started": return `${p.kind === "alliance" ? "An alliance" : nameOf(p.id)} holds ${p.regions} regions: the match ends in two days unless they are pushed back.`;
-    case "win.hold.cancelled": return "The hold on the world is broken.";
+    case "win.hold.canceled": return "The hold on the world is broken.";
     case "match.finished": return `The match is over. ${nameOf(p.winnerPlayerId)} wins.`;
     case "player.eliminated": return p.by ? `${nameOf(p.playerId)} has been eliminated by ${nameOf(p.by)}: the capital fell and the whole realm is theirs.` : `${nameOf(p.playerId)} is out of the match.`;
-    case "storm.warning": return `A blizzard gathers over ${region(p.centre)}: ${p.regions} regions will be in it by tomorrow.`;
-    case "storm.hit": return `The blizzard over ${region(p.centre)} is blowing: half production, double travel across ${p.regions} regions.`;
+    case "storm.warning": return `A blizzard gathers over ${region(p.center)}: ${p.regions} regions will be in it by tomorrow.`;
+    case "storm.hit": return `The blizzard over ${region(p.center)} is blowing: half production, double travel across ${p.regions} regions.`;
     case "thaw.pocket": return `A warm pocket lingers over ${region(p.regionId)}; the ice passes it by for now.`;
     case "plague.outbreak": return `Sickness in ${region(p.regionId)} (${nameOf(p.playerId)}).`;
     case "refugees.arrived": return `${p.people} people fleeing ${region(p.fromRegionId)} have reached ${region(p.regionId)}.`;

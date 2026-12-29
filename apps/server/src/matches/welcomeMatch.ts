@@ -74,7 +74,7 @@ export async function createWelcomeMatch(
 
 /**
  * A welcome game whose player has gone quiet is closed: once the game is older than the idle limit and the player has
- * not been seen (no request on any session, no login) for that long, a game still in the lobby is cancelled and a
+ * not been seen (no request on any session, no login) for that long, a game still in the lobby is canceled and a
  * running one is ended early, exactly as its creator could have done. Returns how many were closed.
  */
 export async function closeIdleWelcomeMatches(db: Db, publisher: Publisher, log?: { info: (obj: unknown, msg: string) => void; warn: (obj: unknown, msg: string) => void }, opts: { idleHours?: number } = {}): Promise<number> {
@@ -98,7 +98,7 @@ export async function closeIdleWelcomeMatches(db: Db, publisher: Publisher, log?
     try {
       if (m.status === "lobby") {
         await db.delete(matches).where(eq(matches.id, m.id));
-        await publisher.toMatch(m.id, "match.cancelled", { name: m.name });
+        await publisher.toMatch(m.id, "match.canceled", { name: m.name });
       } else {
         const after: Array<() => Promise<void>> = [];
         await db.transaction((tx) => finishMatch(tx, m, matchNow(m), publisher, (fn) => void after.push(fn), null, "ended"));

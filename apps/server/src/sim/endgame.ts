@@ -70,7 +70,7 @@ export async function activeWonders(tx: Tx | Db, matchId: string) {
   return tx
     .select()
     .from(jobs)
-    .where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "build"), eq(jobs.refId, balance.win.wonderBuilding), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+    .where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "build"), eq(jobs.refId, balance.win.wonderBuilding), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
 }
 
 /** Once a match day: tell everyone how far each wonder has got. */
@@ -181,12 +181,12 @@ export async function checkEarlyWin(tx: Tx, m: MatchRow, at: Date, standings: Ar
   const [pending] = await tx
     .select()
     .from(jobs)
-    .where(and(eq(jobs.matchId, m.id), eq(jobs.kind, "win_hold"), isNull(jobs.completedAt), isNull(jobs.cancelledAt)))
+    .where(and(eq(jobs.matchId, m.id), eq(jobs.kind, "win_hold"), isNull(jobs.completedAt), isNull(jobs.canceledAt)))
     .limit(1);
   const pendingFor = pending ? (pending.payload as { kind?: string; id?: string }) : null;
 
   if (leader && (!pendingFor || pendingFor.id !== leader.id)) {
-    if (pending) await tx.update(jobs).set({ cancelledAt: at }).where(eq(jobs.id, pending.id));
+    if (pending) await tx.update(jobs).set({ canceledAt: at }).where(eq(jobs.id, pending.id));
     const endsAt = new Date(at.getTime() + (balance.win.holdHours * 3600 * 1000) / m.speed);
     let winnerPlayerId = leader.id;
     let name = "";
@@ -204,8 +204,8 @@ export async function checkEarlyWin(tx: Tx, m: MatchRow, at: Date, standings: Ar
     for (const p of everyone) await notify(tx, m.id, p.id, "system", `${name} holds ${leader.regions} regions. The match ends in ${balance.win.holdHours} hours unless they are pushed back.`, { endsAt });
     after(() => publisher.toMatch(m.id, "match.started", { winHold: true }));
   } else if (!leader && pending) {
-    await tx.update(jobs).set({ cancelledAt: at }).where(eq(jobs.id, pending.id));
-    await tx.insert(events).values({ matchId: m.id, at, kind: "win.hold.cancelled", payload: {} });
+    await tx.update(jobs).set({ canceledAt: at }).where(eq(jobs.id, pending.id));
+    await tx.insert(events).values({ matchId: m.id, at, kind: "win.hold.canceled", payload: {} });
   }
 }
 
@@ -249,8 +249,8 @@ export async function finishMatch(tx: Tx, m: MatchRow, at: Date, publisher: Publ
   // The winner is ranked first whatever the score says; everyone else by score.
   if (winner) ranked.sort((a, b) => Number(b.id === winner) - Number(a.id === winner) || scoreOfId(b.id) - scoreOfId(a.id));
   await tx.update(matches).set({ status: "finished", finishedAt: at, winnerPlayerId: winner, winKind }).where(eq(matches.id, m.id));
-  // Nothing outlives the match: pending jobs are cancelled so they never clog the due queue.
-  await tx.update(jobs).set({ cancelledAt: at }).where(and(eq(jobs.matchId, m.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+  // Nothing outlives the match: pending jobs are canceled so they never clog the due queue.
+  await tx.update(jobs).set({ canceledAt: at }).where(and(eq(jobs.matchId, m.id), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
   for (let i = 0; i < ranked.length; i++) {
     const p = ranked[i]!;
     if (!p.userId) continue;

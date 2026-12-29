@@ -110,7 +110,7 @@ export async function dispatchRoute(db: Db, m: MatchRow, p: PlayerRow, route: Tr
     }
   }
   if (route.forJobId || route.relayTo) return dispatchSupply(db, m, p, route, origin, owed ?? {}, now);
-  // Where this leg goes: the destination by land, or the harbour where ships take over.
+  // Where this leg goes: the destination by land, or the harbor where ships take over.
   const landable = await landableFor(db, m.id, p.id);
   const next = nextHopTo(route.fromRegionId, route.toRegionId, landable, await sailsFor(db, m.id, p.id));
   if (!next) return "no way there: more than one sea crossing, or the ships would have to land at a harbor that is not yours or an ally's; route to a harbor nearer the far shore instead";
@@ -161,7 +161,7 @@ export async function dispatchRoute(db: Db, m: MatchRow, p: PlayerRow, route: Tr
   const caravans = Math.max(1, Math.min(n, Math.ceil(total / perCaravan)));
   if (carryCapacity({ [kind]: caravans }, ctx.techs, offTrack) < total) return "haulers cannot carry that much";
 
-  // A leg that ends at a harbour hands the goods over there for the next leg; a leg to the destination delivers.
+  // A leg that ends at a harbor hands the goods over there for the next leg; a leg to the destination delivers.
   const relayStops = next.relay ? [{ regionId: route.fromRegionId, routeId: route.id, take: cargo, done: true }, { regionId: hop, routeId: null, take: {} }] : undefined;
   await sendArmy(ctx, route.fromRegionId, { mission: "transport", targetRegionId: hop, units: { [kind]: caravans }, people: 0, cargo, prepaid: !!route.forJobId, ...(relayStops ? { stops: relayStops } : {}) });
   if (route.forJobId) {
@@ -660,7 +660,7 @@ export function neediestFor(fromRegionId: string, cargo: Record<string, number>,
     if (id === fromRegionId || kinds.length === 0) continue;
     const fill = kinds.reduce((a, k) => a + (s.stock[k] ?? 0) / Math.max(1, s.cap[k] ?? 0), 0) / kinds.length;
     if (fill >= balance.trade.neediestBelow) continue;
-    // A small pull towards nearer regions breaks ties without outweighing a real difference in need.
+    // A small pull toward nearer regions breaks ties without outweighing a real difference in need.
     const score = fill + distanceKm(fromRegionId, id) / 100_000;
     if (best && score >= best.score) continue;
     if (!findRoute(fromRegionId, id, false)) continue;

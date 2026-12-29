@@ -7,8 +7,8 @@ The illustrated unit pictures under `apps/web/public/units/<id>.png` are generat
 
 Every prompt ends with the same style line so the set stays consistent:
 
-> Clean flat cartoon clip-art style with soft cel shading and simple dark outlines, warm natural colours, one subject
-> only, centred, seen from a slight three-quarter angle, no text, no scenery, no background elements, on a plain pure
+> Clean flat cartoon clip-art style with soft cel shading and simple dark outlines, warm natural colors, one subject
+> only, centered, seen from a slight three-quarter angle, no text, no scenery, no background elements, on a plain pure
 > white background.
 
 People are "full figure standing", vehicles and engines "no people", ships "no water". After adding a png, regenerate

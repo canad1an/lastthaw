@@ -87,10 +87,10 @@ export const balance = {
     arrivalsPerHour: 1.5,
     /** Growth slows to zero as population approaches the region's capacity. */
     baseCapacity: 50,
-    /** Share of the people above capacity who leave for a neighbouring region of yours with room, per game hour. */
+    /** Share of the people above capacity who leave for a neighboring region of yours with room, per game hour. */
     migrationPerHour: 0.1,
     /**
-     * A region this full (share of capacity) also sends people to a neighbour of yours emptier than `migrationEmptyBelow`,
+     * A region this full (share of capacity) also sends people to a neighbor of yours emptier than `migrationEmptyBelow`,
      * at the same hourly share, down to `migrationKeeps` of its capacity and filling the empty one up to `migrationFillTo`.
      */
     migrationFullAbove: 0.95,
@@ -130,7 +130,7 @@ export const balance = {
     maxSeconds: 10 * 3600,
     /** Training N units takes baseSeconds * N^batchExponent. */
     batchExponent: 0.8,
-    /** Fraction refunded when cancelling a job that has already started (1 = full refund, same as unstarted). */
+    /** Fraction refunded when canceling a job that has already started (1 = full refund, same as unstarted). */
     cancelRefundStarted: 1,
     /**
      * Building and research costs grow with the match day so income stays
@@ -174,14 +174,14 @@ export const balance = {
     railBothFactor: 0.4,
     /** Waystation levels never cut a hauler leg by more than this share, however many levels stack. */
     waystationMaxCut: 0.3,
-    /** A sea leg is this much shorter with a Harbour (yours or an ally's) at both ends, or at one end. */
+    /** A sea leg is this much shorter with a Harbor (yours or an ally's) at both ends, or at one end. */
     harborBothFactor: 0.5,
     harborOneFactor: 0.75,
     /** Sea legs are fast once boats exist. */
     seaFactor: 0.7,
     /** Tech that allows armies to use sea routes. */
     seaTech: "shipbuilding",
-    /** Goods each travelling person can carry on moves, reinforcements and evacuations. */
+    /** Goods each traveling person can carry on moves, reinforcements and evacuations. */
     carryPerPerson: 20,
     /**
      * Unfriendly ground: land that is neither the player's nor an ally's. Choosing a way for goods, each such region a
@@ -251,7 +251,7 @@ export const balance = {
      * Finishing one of these techs rebuilds the whole land fleet (every lesser hauler, at home or on the road) as the
      * named kind: the hauler ladder, one step an age from the Bronze Age on.
      */
-    fleetUpgradeTech: { wagon_building: "wagon", wainwrights: "freight_wagon", railways: "train", internal_combustion: "lorry" } as Record<string, string>,
+    fleetUpgradeTech: { wagon_building: "wagon", wainwrights: "freight_wagon", railways: "train", internal_combustion: "truck" } as Record<string, string>,
     /** Techs that raise how much each hauler carries (added together: +50% and +50% = 2x). */
     caravanCarryTechs: { the_wheel: 0.5, engineering: 0.5, scholasticism: 1.0 } as Record<string, number>,
   },
@@ -336,7 +336,7 @@ export const balance = {
     actionRetentionDays: 7,
   },
   ice: {
-    /** Production multiplier left when the ice line reaches a region's centre (taper from the pole-facing tip). */
+    /** Production multiplier left when the ice line reaches a region's center (taper from the pole-facing tip). */
     taperFloor: 0.25,
     /** Absolute latitude of the ice edge by match day; interpolated between points. */
     schedule: [
@@ -381,7 +381,7 @@ export const balance = {
     soldierShare: { peaceful: 0.12, balanced: 0.2, raider: 0.3 } as Record<string, number>,
     /** Chance per decision to launch a raid, by profile. */
     raidChance: { peaceful: 0.05, balanced: 0.15, raider: 0.35 } as Record<string, number>,
-    /** Chance per decision to try a conquest of a neutral neighbour. */
+    /** Chance per decision to try a conquest of a neutral neighbor. */
     conquerChance: { peaceful: 0.1, balanced: 0.2, raider: 0.25 } as Record<string, number>,
     /** AI never attacks players whose army total exceeds this multiple of its own. */
     maxTargetStrengthRatio: 0.8,
@@ -396,7 +396,7 @@ export const balance = {
     /** An AI tribe conquers land only if the ice leaves it more than this many days (the margin its settlers keep too). */
     conquerIceMarginDays: 6,
     names: [
-      "Ashfolk", "Brightwater", "Coldspring", "Dunmere", "Elkridge", "Fenwick", "Greyhollow", "Hartland", "Ironvale", "Juniper",
+      "Ashfolk", "Brightwater", "Coldspring", "Dunmere", "Elkridge", "Fenwick", "Grayhollow", "Hartland", "Ironvale", "Juniper",
       "Kestrel", "Longmoor", "Marrowgate", "Nightfell", "Oakenshaw", "Pinecrest", "Quillmark", "Ravensholt", "Stonebrook", "Thornfield",
       "Umberlake", "Vellmoor", "Wildmarch", "Yarrowdale", "Zephyr", "Alderwood", "Blackfen", "Copperhill", "Driftmoor", "Emberfall",
     ],
@@ -414,7 +414,7 @@ export const balance = {
     refugees: { share: 0.6, hops: 2, hours: 24, foodPerPerson: 20 },
     /** The Northern Horde: from `fromDay`, raids out of the ice line against the richest region in reach; the tribe it hit last counts `repeatFactor`, and a realm's appeal is divided by the square root of 1 + regions / `sprawlRegions`. */
     horde: { fromDay: 14, chance: 0.5, lateDay: 21, lateChance: 0.8, base: 20, perDay: 6, catapultsFromDay: 18, bandDeg: 6, reachKm: 1500, name: "The Northern Horde", repeatFactor: 0.3, sprawlRegions: 10 },
-    /** Rich finds: a mine, quarry or camp doubles its output for `hours`, and the neighbours hear. */
+    /** Rich finds: a mine, quarry or camp doubles its output for `hours`, and the neighbors hear. */
     boom: { chance: 0.4, hours: 48, mult: 2 },
     /** Expeditions: three or more hops into the unknown with three or more soldiers; outcome odds must sum to 1. */
     expedition: { minHops: 3, minSoldiers: 3, artifact: 0.4, hoard: 0.3, tale: 0.2, ambush: 0.1, hoardIronPerAge: 300, taleHours: 48, taleLoyalty: 0.15, ambushLoss: 0.5,

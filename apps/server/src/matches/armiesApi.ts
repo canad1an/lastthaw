@@ -191,12 +191,12 @@ export async function armyRoutes(app: FastifyInstance, opts: { db: Db; publisher
             await recallRedirected(tx, ctx, army);
             return;
           }
-          const travelled = Math.max(1000, now.getTime() - army.departsAt.getTime());
-          const returnsAt = new Date(now.getTime() + travelled);
+          const traveled = Math.max(1000, now.getTime() - army.departsAt.getTime());
+          const returnsAt = new Date(now.getTime() + traveled);
           await tx
             .update(jobs)
-            .set({ cancelledAt: now })
-            .where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "mission"), eq(jobs.refId, army.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+            .set({ canceledAt: now })
+            .where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "mission"), eq(jobs.refId, army.id), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
           await tx.update(armies).set({ status: "returning", returnsAt, recalledAt: now, note: "recalled to rally" }).where(eq(armies.id, army.id));
           await tx.insert(jobs).values({ matchId, playerId: p.id, regionId: army.originRegionId, kind: "mission", refId: army.id, startsAt: now, endsAt: returnsAt });
         });
@@ -207,7 +207,7 @@ export async function armyRoutes(app: FastifyInstance, opts: { db: Db; publisher
     return { ok: true, groups, soldiers, recalled, skipped };
   });
 
-  /** Turn an outbound army around. It walks home over the time it has already spent travelling. */
+  /** Turn an outbound army around. It walks home over the time it has already spent traveling. */
   app.post("/api/matches/:id/armies/:armyId/recall", async (req) => {
     const user = requireUser(req);
     const { id: matchId, armyId } = armyParams.parse(req.params);
@@ -223,12 +223,12 @@ export async function armyRoutes(app: FastifyInstance, opts: { db: Db; publisher
         return { returnsAt: r.arrivesAt, targetOwner: r.wasBoundFor };
       }
       const now = matchNow(m);
-      const travelled = Math.max(1000, now.getTime() - army.departsAt.getTime());
-      const returnsAt = new Date(now.getTime() + travelled);
+      const traveled = Math.max(1000, now.getTime() - army.departsAt.getTime());
+      const returnsAt = new Date(now.getTime() + traveled);
       await tx
         .update(jobs)
-        .set({ cancelledAt: now })
-        .where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "mission"), eq(jobs.refId, army.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+        .set({ canceledAt: now })
+        .where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "mission"), eq(jobs.refId, army.id), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
       await tx.update(armies).set({ status: "returning", returnsAt, recalledAt: now }).where(eq(armies.id, army.id));
       await tx.insert(jobs).values({ matchId, playerId: p.id, regionId: army.originRegionId, kind: "mission", refId: army.id, startsAt: now, endsAt: returnsAt });
       return { returnsAt, targetOwner: army.targetRegionId };

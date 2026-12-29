@@ -37,7 +37,7 @@ export function loyaltyOutlook(regionId: string, capitalId: string | null, build
   return { target, km, distancePenalty, buildingBonus: buildingLoyalty, occupierFactor, occupiersNeeded, rebelBelow: c.rebelBelow, hoursToSettle };
 }
 
-/** Colour band for the map overlay and labels. */
+/** Color band for the map overlay and labels. */
 export function loyaltyBand(loyalty: number): "secure" | "uneasy" | "rebellious" {
   if (loyalty < balance.conquest.rebelBelow) return "rebellious";
   if (loyalty < 0.6) return "uneasy";

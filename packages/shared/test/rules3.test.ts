@@ -31,7 +31,7 @@ describe("economy rules 3", () => {
     expect(horsesToDraw({ catapult: 4, cannon: 2, legionary: 30 })).toBe(6);
     expect(horsesToDraw({ legionary: 30, artillery: 3 })).toBe(0);
     expect(horsesToDraw({ catapult: 4, galley: 2 }, true)).toBe(0);
-    expect(horsesToDraw({ catapult: 4, lorry: 5 })).toBe(0);
+    expect(horsesToDraw({ catapult: 4, truck: 5 })).toBe(0);
     expect(handHaulFactor({ catapult: 1 }, true)).toBe(2);
     expect(handHaulFactor({ legionary: 9 }, true), "engines all lost: nothing to haul").toBe(1);
     expect(handHaulFactor({ catapult: 1 }, false)).toBe(1);

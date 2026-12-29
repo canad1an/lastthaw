@@ -2,7 +2,7 @@ import { AGES, TECHS, allRegions, balance, iceLatitudeOnDay } from "@lastthaw/sh
 
 /**
  * The home page's match in a minute: eight tribes on the real map claim the land around their capitals, conquer
- * their neighbours, sail fleets to far coasts, then shell and bomb each other in the modern ages while the ice
+ * their neighbors, sail fleets to far coasts, then shell and bomb each other in the modern ages while the ice
  * closes in from both poles on the real schedule. A scripted, seeded show; nothing here talks to a server.
  */
 

@@ -92,7 +92,7 @@ async function simHealth() {
     .select({ overdue: sql<number>`count(*) filter (where ${jobs.endsAt} < now() - interval '60 seconds')::int`, open: sql<number>`count(*)::int` })
     .from(jobs)
     .innerJoin(matches, eq(matches.id, jobs.matchId))
-    .where(and(isNull(jobs.completedAt), isNull(jobs.cancelledAt), isNull(jobs.waitingFor), eq(matches.status, "running"), like(matches.name, `${TAG} %`)));
+    .where(and(isNull(jobs.completedAt), isNull(jobs.canceledAt), isNull(jobs.waitingFor), eq(matches.status, "running"), like(matches.name, `${TAG} %`)));
   const [pg] = await db.select({ connections: sql<number>`(select count(*) from pg_stat_activity where datname = current_database())::int` }).from(matches).limit(1);
   return { workerBeatSeconds: worker, aiBeatSeconds: ai, running: tick?.running ?? 0, maxTickAgeSeconds: tick?.maxAge ?? 0, jobsOpen: due?.open ?? 0, jobsOverdue: due?.overdue ?? 0, pgConnections: pg?.connections ?? 0 };
 }

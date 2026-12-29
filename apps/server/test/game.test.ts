@@ -191,7 +191,7 @@ describe("milestone 1 flow", () => {
     expect(inbox.unread).toBeGreaterThanOrEqual(3); // plus any ice notices from the skipped days
     expect(inbox.messages.map((m) => m.subject)).toEqual(expect.arrayContaining(["Huts level 1 finished", "3 Warriors trained", "Fire making researched"]));
 
-    // Cancelling a not-yet-started job refunds in full.
+    // Canceling a not-yet-started job refunds in full.
     const woodBefore = matchStateView.parse((await a.call("GET", `/api/matches/${matchId}/state`)).json()).owned[0]!.wood;
     const b2 = (await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/build`, { buildingId: "huts" })).json() as { jobId: string };
     const b3 = (await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/build`, { buildingId: "storehouse" })).json() as { jobId: string };
@@ -203,7 +203,7 @@ describe("milestone 1 flow", () => {
     expect(woodAfter).toBeGreaterThan(woodBefore - hutsWood - 10); // only huts lvl 2 still paid, give or take production
     void b2;
 
-    // Milestone 3/4: Alice conquers an empty neighbouring region with her warriors and five settlers.
+    // Milestone 3/4: Alice conquers an empty neighboring region with her warriors and five settlers.
     const runJobs = async () => {
       const redis = createRedis();
       await runDueJobs(db, new Publisher(redis), logger);
@@ -215,16 +215,16 @@ describe("milestone 1 flow", () => {
       if (secs > 0) expect((await a.call("POST", `/api/matches/${matchId}/dev/time-skip`, { seconds: secs })).statusCode).toBe(200);
       await runJobs();
     };
-    // Pick a neighbour nobody lives in, so the three warriors always win.
+    // Pick a neighbor nobody lives in, so the three warriors always win.
     const occupiedRows = await db.select({ regionId: matchRegions.regionId, pop: matchRegions.popWorkers, soldiers: matchRegions.popSoldiers }).from(matchRegions).where(eq(matchRegions.matchId, matchId));
     const occupied = new Set(occupiedRows.filter((r) => r.pop + r.soldiers >= 1).map((r) => r.regionId));
-    const neighbour = regionById(aPick)!.neighbors.find((n) => !occupied.has(n)) ?? regionById(aPick)!.neighbors[0]!;
+    const neighbor = regionById(aPick)!.neighbors.find((n) => !occupied.has(n)) ?? regionById(aPick)!.neighbors[0]!;
     // Conquest needs settlers along as occupiers, not people.
-    expect((await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "conquer", targetRegionId: neighbour, units: { warrior: 3 }, people: 5, cargo: {} })).statusCode).toBe(400);
+    expect((await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "conquer", targetRegionId: neighbor, units: { warrior: 3 }, people: 5, cargo: {} })).statusCode).toBe(400);
     const occupierJob = await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/train`, { unitId: "settler", qty: 5 });
     expect(occupierJob.statusCode, JSON.stringify(occupierJob.json())).toBe(200);
     await skipTo((occupierJob.json() as { endsAt: string }).endsAt);
-    const conquerRes = await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "conquer", targetRegionId: neighbour, units: { warrior: 3, settler: 5 }, people: 0, cargo: {} });
+    const conquerRes = await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "conquer", targetRegionId: neighbor, units: { warrior: 3, settler: 5 }, people: 0, cargo: {} });
     expect(conquerRes.statusCode, JSON.stringify(conquerRes.json())).toBe(200);
     state = matchStateView.parse((await a.call("GET", `/api/matches/${matchId}/state`)).json());
     expect(state.armies).toHaveLength(1);
@@ -232,8 +232,8 @@ describe("milestone 1 flow", () => {
     await skipTo(state.armies[0]!.arrivesAt);
     state = matchStateView.parse((await a.call("GET", `/api/matches/${matchId}/state`)).json());
     const fights = await db.select().from(battles).where(eq(battles.matchId, matchId));
-    expect(state.owned.map((o) => o.regionId).sort(), JSON.stringify({ armies: state.armies, battles: fights.map((b) => b.report), inbox: (await a.call("GET", `/api/matches/${matchId}/messages`)).json() })).toEqual([aPick, neighbour].sort());
-    const taken = state.owned.find((o) => o.regionId === neighbour)!;
+    expect(state.owned.map((o) => o.regionId).sort(), JSON.stringify({ armies: state.armies, battles: fights.map((b) => b.report), inbox: (await a.call("GET", `/api/matches/${matchId}/messages`)).json() })).toEqual([aPick, neighbor].sort());
+    const taken = state.owned.find((o) => o.regionId === neighbor)!;
     expect(taken.popOccupiers).toBeCloseTo(5, 0);
     expect(taken.units.warrior).toBe(3);
     expect(state.armies).toHaveLength(0);
@@ -241,19 +241,19 @@ describe("milestone 1 flow", () => {
     const battleMsg = aliceInbox.messages.find((x) => x.kind === "battle");
     expect(battleMsg?.payload.report).toMatchObject({ attackerWon: true, conquered: true });
     // The message names its region, so the inbox and the pop-up can offer Open region.
-    expect(battleMsg?.payload.regionId).toBe(neighbour);
+    expect(battleMsg?.payload.regionId).toBe(neighbor);
     // The battle is in the attacker's notes on the region: what was brought, how it ended.
     {
       const st = matchStateView.parse((await a.call("GET", `/api/matches/${matchId}/state`)).json());
-      const note = st.notes.find((n) => n.regionId === neighbour);
+      const note = st.notes.find((n) => n.regionId === neighbor);
       expect(note?.text).toMatch(/Battle: .*3 Warrior.*the region was taken/);
     }
 
     // Raid Bob if he is reachable by land from the new region; the warning must show on his side.
     const bobCapital = bState.owned[0]!.regionId;
-    const routeRes = await a.call("GET", `/api/matches/${matchId}/route?from=${neighbour}&to=${bobCapital}&speed=5`);
+    const routeRes = await a.call("GET", `/api/matches/${matchId}/route?from=${neighbor}&to=${bobCapital}&speed=5`);
     if (routeRes.statusCode === 200) {
-      const sendRes = await a.call("POST", `/api/matches/${matchId}/regions/${neighbour}/send`, { mission: "raid", targetRegionId: bobCapital, units: { warrior: 3 }, people: 0, cargo: {} });
+      const sendRes = await a.call("POST", `/api/matches/${matchId}/regions/${neighbor}/send`, { mission: "raid", targetRegionId: bobCapital, units: { warrior: 3 }, people: 0, cargo: {} });
       expect(sendRes.statusCode, JSON.stringify(sendRes.json())).toBe(200);
       const bobView = matchStateView.parse((await b.call("GET", `/api/matches/${matchId}/state`)).json());
       expect(bobView.incoming).toHaveLength(1);
@@ -272,14 +272,14 @@ describe("milestone 1 flow", () => {
     }
 
     // Only Scouts scout; warriors are refused. Train two, then send one and recall it.
-    expect((await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "scout", targetRegionId: neighbour, units: { warrior: 1 }, people: 0, cargo: {} })).statusCode).toBe(400);
+    expect((await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "scout", targetRegionId: neighbor, units: { warrior: 1 }, people: 0, cargo: {} })).statusCode).toBe(400);
     const scoutJob = await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/train`, { unitId: "tracker", qty: 2 });
     expect(scoutJob.statusCode, JSON.stringify(scoutJob.json())).toBe(200);
     await skipTo((scoutJob.json() as { endsAt: string }).endsAt);
     // Recall: an outbound army can be turned around and comes home with everything it carried.
     {
       const warriorsBefore = matchStateView.parse((await a.call("GET", `/api/matches/${matchId}/state`)).json()).owned.find((o) => o.regionId === aPick)!.units.tracker ?? 0;
-      const out = await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "scout", targetRegionId: neighbour, units: { tracker: 1 }, people: 0, cargo: {} });
+      const out = await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "scout", targetRegionId: neighbor, units: { tracker: 1 }, people: 0, cargo: {} });
       expect(out.statusCode, JSON.stringify(out.json())).toBe(200);
       const { armyId } = out.json() as { armyId: string };
       const recalled = await a.call("POST", `/api/matches/${matchId}/armies/${armyId}/recall`, {});
@@ -296,12 +296,12 @@ describe("milestone 1 flow", () => {
 
     // Scouting: the report is written into the scout's notes on the region, dated.
     {
-      const out = await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "scout", targetRegionId: neighbour, units: { tracker: 1 }, people: 0, cargo: {} });
+      const out = await a.call("POST", `/api/matches/${matchId}/regions/${aPick}/send`, { mission: "scout", targetRegionId: neighbor, units: { tracker: 1 }, people: 0, cargo: {} });
       expect(out.statusCode, JSON.stringify(out.json())).toBe(200);
       const { arrivesAt } = out.json() as { arrivesAt: string };
       await skipTo(arrivesAt);
       state = matchStateView.parse((await a.call("GET", `/api/matches/${matchId}/state`)).json());
-      const note = state.notes.find((n) => n.regionId === neighbour);
+      const note = state.notes.find((n) => n.regionId === neighbor);
       expect(note?.text).toMatch(/\[Day \d+ · \d\d:\d\d UTC\] Scouted: /);
       expect(note?.text).toContain("people");
       // Home again before the next step, which looks at the armies in flight.
@@ -394,14 +394,14 @@ describe("milestone 1 flow", () => {
     state = matchStateView.parse((await a.call("GET", `/api/matches/${matchId}/state`)).json());
     expect(state.players.find((p) => p.id === state.me.playerId)!.score).toBeGreaterThan(0);
     const aiPlayer = state.players.find((p) => p.isAi)!;
-    const aiJobs = await db.select().from(jobs).where(and(eq(jobs.playerId, aiPlayer.id), isNull(jobs.cancelledAt)));
+    const aiJobs = await db.select().from(jobs).where(and(eq(jobs.playerId, aiPlayer.id), isNull(jobs.canceledAt)));
     // The AI queues something unless its (randomly placed) capital has already frozen after the skipped days.
     const [aiCapital] = await db
       .select({ frozenAt: matchRegions.frozenAt })
       .from(matchRegions)
       .where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.ownerPlayerId, aiPlayer.id)));
     if (!aiCapital?.frozenAt) expect(aiJobs.length).toBeGreaterThan(0);
-    expect(state.owned.find((o) => o.regionId === neighbour)!.loyalty).toBeLessThan(1);
+    expect(state.owned.find((o) => o.regionId === neighbor)!.loyalty).toBeLessThan(1);
 
     // Naval: ships are built where there is a Harbor, sail one lane coast to coast, patrol it and intercept enemy crossings.
     {
@@ -491,23 +491,23 @@ describe("milestone 1 flow", () => {
     expect(history.history[0]!.matchId).toBe(matchId);
     expect(history.history[0]!.rank).toBeGreaterThanOrEqual(1);
 
-    // Nothing outlives the match: every job is completed or cancelled, and a command issued from a stale
+    // Nothing outlives the match: every job is completed or canceled, and a command issued from a stale
     // "running" snapshot (the AI process keeps one for a whole pass) is refused inside its transaction.
-    const open = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+    const open = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
     expect(open).toHaveLength(0);
     const [finishedRow] = await db.select().from(matches).where(eq(matches.id, matchId));
     const stale = { ...finishedRow!, status: "running" as const };
     const [alicePlayer] = await db.select().from(players).where(and(eq(players.matchId, matchId), eq(players.name, alice.displayName)));
     const cheap = [...buildingById.values()].find((b) => b.age === 0 && !b.requires)!;
     await expect(queueBuild({ db, m: stale, p: alicePlayer!, techs: new Set() }, aPick, cheap.id)).rejects.toMatchObject({ statusCode: 409, message: "the match is not running" });
-    expect(await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.cancelledAt)))).toHaveLength(0);
+    expect(await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.canceledAt)))).toHaveLength(0);
     // A command that read the match as running just before the finish committed can still slip a job in after
     // the finish-time cancel; the worker's sweep cancels it, stamped with the match's finish.
     await db.insert(jobs).values({ matchId, playerId: alicePlayer!.id, regionId: aPick, kind: "mission", refId: "late", startsAt: new Date(), endsAt: new Date(Date.now() + 17_000) });
     expect(await cancelOrphanedJobs(db)).toBeGreaterThanOrEqual(1);
-    const late = await db.select({ cancelledAt: jobs.cancelledAt }).from(jobs).where(and(eq(jobs.matchId, matchId), eq(jobs.refId, "late")));
-    expect(late[0]!.cancelledAt?.getTime()).toBe(finishedRow!.finishedAt!.getTime());
-    expect(await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.cancelledAt)))).toHaveLength(0);
+    const late = await db.select({ canceledAt: jobs.canceledAt }).from(jobs).where(and(eq(jobs.matchId, matchId), eq(jobs.refId, "late")));
+    expect(late[0]!.canceledAt?.getTime()).toBe(finishedRow!.finishedAt!.getTime());
+    expect(await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.canceledAt)))).toHaveLength(0);
 
     // Milestone 7: admin review is hidden from ordinary users.
     expect((await a.call("GET", "/api/admin/fairplay")).statusCode).toBe(404);
@@ -660,9 +660,9 @@ describe("milestone 5 social", () => {
     expect(second.statusCode).toBe(201);
     const secondId = second.json().id as string;
     expect((await b.call("POST", `/api/matches/${matchId}/market/${secondId}/cancel`, {})).statusCode).toBe(403);
-    const cancelled = await a.call("POST", `/api/matches/${matchId}/market/${secondId}/cancel`, {});
-    expect(cancelled.statusCode, JSON.stringify(cancelled.json())).toBe(200);
-    expect(cancelled.json().refundedTo).toBe(aCapital);
+    const canceled = await a.call("POST", `/api/matches/${matchId}/market/${secondId}/cancel`, {});
+    expect(canceled.statusCode, JSON.stringify(canceled.json())).toBe(200);
+    expect(canceled.json().refundedTo).toBe(aCapital);
     const afterCancel = (await stateOf(a)).owned.find((o) => o.regionId === aCapital)!;
     expect(afterCancel.food).toBeGreaterThan(beforeCancel.food - 5);
     expect((await a.call("POST", `/api/matches/${matchId}/market/${secondId}/cancel`, {})).statusCode).toBe(409);

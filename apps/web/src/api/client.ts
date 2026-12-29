@@ -135,7 +135,7 @@ export const api = {
   battles: (id: string, all = false) => request<LiveBattleView[]>("GET", `/api/matches/${id}/battles${all ? "?all=1" : ""}`),
   battle: (id: string, battleId: string) => request<BattleDetailView>("GET", `/api/matches/${id}/battles/${battleId}`),
   setAdvisorTarget: (id: string, regionId: string, add: boolean) => request<{ ok: true; targets: string[] }>("POST", `/api/matches/${id}/advisors/military/targets`, { regionId, add }),
-  setNote: (id: string, regionId: string, b: { text: string; colour: string | null }) => request<{ ok: true }>("PUT", `/api/matches/${id}/notes/${regionId}`, b),
+  setNote: (id: string, regionId: string, b: { text: string; color: string | null }) => request<{ ok: true }>("PUT", `/api/matches/${id}/notes/${regionId}`, b),
   endMatch: (id: string) => request<{ ok: true }>("POST", `/api/matches/${id}/end`, {}),
   lastStand: (id: string, targetRegionId: string) => request<{ ok: true; arrivesAt: string }>("POST", `/api/matches/${id}/last-stand`, { targetRegionId }),
   decideRefugees: (id: string, offerId: string, accept: boolean) => request<{ ok: true; accepted: boolean }>("POST", `/api/matches/${id}/refugees/${offerId}`, { accept }),

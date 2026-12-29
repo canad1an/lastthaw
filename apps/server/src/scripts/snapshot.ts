@@ -34,7 +34,7 @@ for (;;) {
   const pending = await db
     .select({ playerId: jobs.playerId, kind: jobs.kind, n: sql<number>`count(*)::int` })
     .from(jobs)
-    .where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.cancelledAt), inArray(jobs.kind, ["build", "research", "train", "mission"])))
+    .where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.canceledAt), inArray(jobs.kind, ["build", "research", "train", "mission"])))
     .groupBy(jobs.playerId, jobs.kind);
   const techRows = await db.select({ playerId: playerTechs.playerId, techId: playerTechs.techId }).from(playerTechs).innerJoin(players, eq(players.id, playerTechs.playerId)).where(eq(players.matchId, matchId));
   const techsByPlayer = new Map<string, Set<string>>();

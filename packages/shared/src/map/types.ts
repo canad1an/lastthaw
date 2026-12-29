@@ -43,7 +43,7 @@ export interface MapRegion {
   x: number;
   y: number;
   areaKm2: number;
-  /** Region value, normalised so the mean over all regions is 1.0. */
+  /** Region value, normalized so the mean over all regions is 1.0. */
   value: number;
   /** Ids of regions sharing a land border. */
   neighbors: string[];

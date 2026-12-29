@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, ne, or, sql, gt } from "drizzle-orm";
 import { parseProfile } from "../sim/ai.js";
-import { emptySpecial, regionById, type ArmyView, type IncomingView, type JobView, type MatchStateView, type OwnedRegionView, type SightedRegionView, type LiveBattleView, techEffectsOf, allRegions, wallOf, balance, freezeDayForLatitude, legIndex, advisorReport, campaignView, unitById, type ShipSightingView } from "@lastthaw/shared";
+import { emptySpecial, regionById, type AdvisorReport, type ArmyView, type IncomingView, type JobView, type MatchStateView, type OwnedRegionView, type SightedRegionView, type LiveBattleView, techEffectsOf, allRegions, wallOf, balance, freezeDayForLatitude, legIndex, advisorReport, campaignView, unitById, type ShipSightingView } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
 import { allianceMembers, alliances, armies, jobs, matchRegions, matches, playerTechs, players, regionSightings, tradeRoutes, refugeeOffers, pacts, mercenaryOffers, dailyObjectives, bounties, regionNotes, advisors, battles } from "../db/schema.js";
 import { OBJECTIVES } from "../sim/objectives.js";
@@ -255,7 +255,7 @@ export async function buildMatchState(db: Db, matchId: string, userId: string, o
       and(
         eq(jobs.matchId, matchId),
         isNull(jobs.completedAt),
-        isNull(jobs.cancelledAt),
+        isNull(jobs.canceledAt),
         or(eq(jobs.playerId, me.id), ownedIds.length ? inArray(jobs.regionId, ownedIds) : eq(jobs.playerId, me.id)),
         inArray(jobs.kind, ["build", "train", "research"]),
       ),
@@ -332,6 +332,10 @@ export async function buildMatchState(db: Db, matchId: string, userId: string, o
     .where(and(eq(pacts.matchId, matchId), or(eq(pacts.aPlayerId, me.id), eq(pacts.bPlayerId, me.id)), inArray(pacts.status, ["proposed", "active", "ending", "refused"])))
     .orderBy(asc(pacts.createdAt));
   const advisorRows = await db.select().from(advisors).where(and(eq(advisors.matchId, matchId), eq(advisors.playerId, me.id), isNull(advisors.firedAt)));
+  // A report is as old as the pass it came from: lines about a region evacuated, frozen or lost since are left out.
+  const inUse = new Set(ownedRows.filter((r) => !r.frozenAt && !r.evacuatedAt).map((r) => r.regionId));
+  const leftBehind = new Set(ownedRows.filter((r) => r.frozenAt || r.evacuatedAt).map((r) => r.regionId));
+  const stillTrue = (r: AdvisorReport): AdvisorReport => ({ ...r, exposed: r.exposed.filter((e) => inUse.has(e.regionId)), suggestions: r.suggestions.filter((s) => !s.regionId || !leftBehind.has(s.regionId)) });
   // Advisors fired within the cooldown, and when each will take the player back.
   const firedRows = await db.select({ kind: advisors.kind, firedAt: advisors.firedAt }).from(advisors).where(and(eq(advisors.matchId, matchId), eq(advisors.playerId, me.id), sql`${advisors.firedAt} is not null`));
   const rehireAt: Record<string, string> = {};
@@ -358,12 +362,12 @@ export async function buildMatchState(db: Db, matchId: string, userId: string, o
   const towers = new Set(ownedRows.filter((r) => (r.buildings.watchtower ?? 0) >= 1).map((r) => r.regionId));
   const seenBy = (targetId: string, a: { path: string[]; departsAt: Date; arrivesAt: Date }) => {
     if (towers.size === 0) return false;
-    const neighbours = regionById(targetId)?.neighbors ?? [];
-    if (!towers.has(targetId) && !neighbours.some((n) => towers.has(n))) return false;
+    const neighbors = regionById(targetId)?.neighbors ?? [];
+    if (!towers.has(targetId) && !neighbors.some((n) => towers.has(n))) return false;
     const path = a.path.length >= 2 ? a.path : [targetId, targetId];
     return legIndex(path.length, a.departsAt.getTime(), a.arrivesAt.getTime(), now.getTime()) >= path.length - 2;
   };
-  // Watchtowers also watch the water: a foreign ship on a lane that touches a tower's region or one of its neighbours
+  // Watchtowers also watch the water: a foreign ship on a lane that touches a tower's region or one of its neighbors
   // shows where it is on that lane, with what aboard, but not where it is bound.
   const ships: ShipSightingView[] = [];
   if (towers.size) {
@@ -464,14 +468,14 @@ export async function buildMatchState(db: Db, matchId: string, userId: string, o
       // A target you already own is never shown, whatever the row still says: the ⚔ goes the moment the region is yours.
       settings: ((s) => ({ ...s, targets: s.targets.filter((t) => !ownedIds.includes(t)) }))(parseSettings(a.settings)),
       lastPassAt: a.lastPassAt?.toISOString() ?? null,
-      lastReport: a.lastReport ? advisorReport.parse(a.lastReport) : null,
+      lastReport: a.lastReport ? stillTrue(advisorReport.parse(a.lastReport)) : null,
       campaigns: campaignView.array().parse(a.campaigns ?? []),
     })),
     lastStand: { eligible: lastStandEligible, used: !!me.lastStandAt },
     wonders: await wonderViews(db, matchId, nameOf),
     objective,
     bounties: bountyRows.map((b) => ({ id: b.id, kind: b.kind as "region" | "player", regionId: b.regionId, playerId: b.playerId, amount: b.amount, reason: b.reason, expiresAt: b.expiresAt?.toISOString() ?? null })),
-    notes: noteRows.map((n) => ({ regionId: n.regionId, text: n.text, colour: n.colour as "red" | "amber" | "green" | "blue" | "purple" | null, updatedAt: n.updatedAt.toISOString() })),
+    notes: noteRows.map((n) => ({ regionId: n.regionId, text: n.text, color: n.color as "red" | "amber" | "green" | "blue" | "purple" | null, updatedAt: n.updatedAt.toISOString() })),
     routes: routeRows.map((r) => ({
       id: r.id,
       fromRegionId: r.fromRegionId,

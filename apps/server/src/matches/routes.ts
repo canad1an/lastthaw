@@ -254,7 +254,7 @@ export async function matchRoutes(app: FastifyInstance, opts: { db: Db; publishe
   app.delete("/api/matches/:id", async (req) => {
     const { m } = await creatorsLobbyGame(req);
     await db.delete(matches).where(eq(matches.id, m.id));
-    await publisher.toMatch(m.id, "match.cancelled", { name: m.name });
+    await publisher.toMatch(m.id, "match.canceled", { name: m.name });
     return { ok: true };
   });
 

@@ -4,8 +4,8 @@ import { mapAssets } from "./activeMap.js";
 /** Every sea lane's water path (tools/mapgen/src/sea-paths.mjs), from one shore to the other, in map units. */
 
 /**
- * The points a convoy is drawn along: region centres on land, and on a sea lane the lane's water path, shore to shore,
- * so a ship is never drawn crossing land. A voyage that starts at sea begins at the shore, not the region's centre.
+ * The points a convoy is drawn along: region centers on land, and on a sea lane the lane's water path, shore to shore,
+ * so a ship is never drawn crossing land. A voyage that starts at sea begins at the shore, not the region's center.
  */
 export function routePoints(ids: readonly string[]): Array<{ x: number; y: number }> {
   const pts: Array<{ x: number; y: number }> = [];
@@ -21,9 +21,9 @@ export function routePoints(ids: readonly string[]): Array<{ x: number; y: numbe
       for (const [x, y] of water) pts.push({ x, y });
       continue;
     }
-    // By land: the next region's centre (and, for a voyage just landed, the shore already ends the sea run).
+    // By land: the next region's center (and, for a voyage just landed, the shore already ends the sea run).
     if (prev && pts.length && mapAssets().lanes[laneKey(prev.id, r.id)] === undefined && !prev.neighbors.includes(r.id)) {
-      // A hop the map does not know (no lane, no border): straight to the centre.
+      // A hop the map does not know (no lane, no border): straight to the center.
     }
     pts.push({ x: r.x, y: r.y });
   }

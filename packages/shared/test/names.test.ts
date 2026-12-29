@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nameProblem, normaliseName } from "../src/rules/names.js";
+import { nameProblem, normalizeName } from "../src/rules/names.js";
 
 describe("chosen names", () => {
   it("lets ordinary names through, including ones that merely contain a rude string", () => {
@@ -20,8 +20,8 @@ describe("chosen names", () => {
     }
   });
 
-  it("normalises look-alikes and repeats", () => {
-    expect(normaliseName("Fr33 Cryp7o!!!")).toBe("free cryptoii");
-    expect(normaliseName("Fuuuuck")).toBe("fuuck");
+  it("normalizes look-alikes and repeats", () => {
+    expect(normalizeName("Fr33 Cryp7o!!!")).toBe("free cryptoii");
+    expect(normalizeName("Fuuuuck")).toBe("fuuck");
   });
 });

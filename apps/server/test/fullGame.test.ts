@@ -139,12 +139,12 @@ describe("a complete match", () => {
     expect(["hold", "wonder", "survival", "score"]).toContain(m?.winKind);
 
     // Every job ran: nothing parked after repeated failures (a lock clash with another worker is retried and is fine), thirty ice steps, the match end.
-    const failed = await db.select({ kind: jobs.kind, err: jobs.lastError }).from(jobs).where(and(eq(jobs.matchId, matchId), isNotNull(jobs.lastError), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+    const failed = await db.select({ kind: jobs.kind, err: jobs.lastError }).from(jobs).where(and(eq(jobs.matchId, matchId), isNotNull(jobs.lastError), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
     expect(failed).toEqual([]);
     const ice = await db.select().from(jobs).where(and(eq(jobs.matchId, matchId), eq(jobs.kind, "ice_step")));
     expect(ice).toHaveLength(balance.match.lengthDays);
     expect(ice.filter((j) => !j.completedAt)).toEqual([]);
-    const open = await db.select().from(jobs).where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+    const open = await db.select().from(jobs).where(and(eq(jobs.matchId, matchId), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
     expect(open).toEqual([]);
 
     // The AI tribes lived: they built, researched and most survived the ice at least a while.

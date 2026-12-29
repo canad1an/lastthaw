@@ -87,11 +87,11 @@ await Promise.all([
   }),
   every(60_000, "orphaned jobs", async () => {
     const lost = await cancelJobsInLostRegions(db);
-    if (lost) log.info({ cancelled: lost }, "jobs left in regions their player lost canceled");
+    if (lost) log.info({ canceled: lost }, "jobs left in regions their player lost canceled");
     const obsolete = await cancelObsoleteLevels(db);
-    if (obsolete) log.info({ cancelled: obsolete }, "builds queued above a building's top level canceled and refunded");
+    if (obsolete) log.info({ canceled: obsolete }, "builds queued above a building's top level canceled and refunded");
     const n = await cancelOrphanedJobs(db);
-    if (n) log.info({ cancelled: n }, "jobs left open on finished matches canceled");
+    if (n) log.info({ canceled: n }, "jobs left open on finished matches canceled");
   }),
   every(Number(process.env.TICK_MS) || 30_000, "trade", async () => {
     await runTradeRoutes(db, publisher, log);

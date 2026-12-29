@@ -74,7 +74,7 @@ export async function advisorRoutes(app: FastifyInstance, opts: { db: Db; publis
     // Nothing is paid on hiring: the first slice of the wage is charged by the next tick like every slice after it. Hiring and
     // firing to dodge a wage buys nothing, since a fired advisor stays away for rehireCooldownHours.
     const paidUntil = now;
-    if (existing) await db.update(advisors).set({ hiredAt: now, paidUntil, firedAt: null, unpaidSince: null, lastPassAt: null, campaigns: [] }).where(eq(advisors.id, existing.id));
+    if (existing) await db.update(advisors).set({ hiredAt: now, paidUntil, firedAt: null, unpaidSince: null, lastPassAt: null, lastReport: null, campaigns: [] }).where(eq(advisors.id, existing.id));
     else await db.insert(advisors).values({ matchId, playerId: p.id, kind, hiredAt: now, paidUntil, settings: advisorSettings.parse({}) });
     await publisher.toPlayer(matchId, p.id, "advisor.hired", { kind });
     return { ok: true, wage };
@@ -137,7 +137,7 @@ export async function advisorRoutes(app: FastifyInstance, opts: { db: Db; publis
 
   /**
    * The Chancellor's clean slate: every open listing of the player's is withdrawn (goods back on the shelf), every
-   * queued research is cancelled and refunded, and a hired, paid Chancellor makes a fresh pass at once from the settings.
+   * queued research is canceled and refunded, and a hired, paid Chancellor makes a fresh pass at once from the settings.
    */
   app.post("/api/matches/:id/advisors/chancellor/clean-slate", async (req) => {
     const user = requireUser(req);
@@ -152,7 +152,7 @@ export async function advisorRoutes(app: FastifyInstance, opts: { db: Db; publis
     const queued = await db
       .select({ id: jobs.id })
       .from(jobs)
-      .where(and(eq(jobs.matchId, matchId), eq(jobs.playerId, p.id), eq(jobs.kind, "research"), isNull(jobs.completedAt), isNull(jobs.cancelledAt)))
+      .where(and(eq(jobs.matchId, matchId), eq(jobs.playerId, p.id), eq(jobs.kind, "research"), isNull(jobs.completedAt), isNull(jobs.canceledAt)))
       .orderBy(asc(jobs.startsAt));
     // Later first, so the refund of each is whole and nothing shifts under the next.
     for (const j of [...queued].reverse()) await db.transaction((tx) => cancelPendingJob(tx, m, p, j.id));
@@ -204,7 +204,7 @@ export async function advisorRoutes(app: FastifyInstance, opts: { db: Db; publis
     for (const o of rows) {
       const ofFair = worth(o.askResource, o.askAmount) / Math.max(1e-9, worth(o.offerResource, o.offerAmount));
       if (o.playerId === p.id) {
-        events.push({ id: `${o.id}:listed`, at: o.createdAt.toISOString(), action: o.status === "cancelled" ? "withdrawn" : "listed", gave: { resource: o.offerResource, amount: o.offerAmount }, got: { resource: o.askResource, amount: o.askAmount }, regionId: o.regionId, with: null, ofFair, open: o.status === "open" });
+        events.push({ id: `${o.id}:listed`, at: o.createdAt.toISOString(), action: o.status === "canceled" ? "withdrawn" : "listed", gave: { resource: o.offerResource, amount: o.offerAmount }, got: { resource: o.askResource, amount: o.askAmount }, regionId: o.regionId, with: null, ofFair, open: o.status === "open" });
         if (o.status === "filled" && o.filledAt) events.push({ id: `${o.id}:sold`, at: o.filledAt.toISOString(), action: "sold", gave: { resource: o.offerResource, amount: o.offerAmount }, got: { resource: o.askResource, amount: o.askAmount }, regionId: o.regionId, with: names.get(o.filledByPlayerId ?? "") ?? "someone", ofFair, open: false });
       } else if (o.filledAt) {
         events.push({ id: `${o.id}:bought`, at: o.filledAt.toISOString(), action: "bought", gave: { resource: o.askResource, amount: o.askAmount }, got: { resource: o.offerResource, amount: o.offerAmount }, regionId: null, with: names.get(o.playerId) ?? "someone", ofFair, open: false });

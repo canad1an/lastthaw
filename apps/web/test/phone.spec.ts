@@ -6,7 +6,7 @@ import { regionById } from "@lastthaw/shared";
  * The match page on phones: every screen must fit the width of the device. A screen that is wider than
  * the viewport scrolls sideways and hides its right edge, which is exactly the bug a desktop check misses.
  *
- * Each device profile gets its own account and match, made through the API and removed afterwards.
+ * Each device profile gets its own account and match, made through the API and removed afterward.
  */
 const API = "http://localhost:3000";
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://lastthaw:lastthaw@localhost:5432/lastthaw";

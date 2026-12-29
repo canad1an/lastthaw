@@ -48,7 +48,7 @@ export function PhoneShell(p: PhoneShellProps) {
       <PhoneScreen
         title={region?.name ?? screen.id}
         onBack={pop}
-        right={note?.colour ? <span className="inline-block h-3 w-3 rounded-full ring-2 ring-white/70" style={{ background: NOTE_HEX[note.colour] }} title={`Marked ${note.colour}`} /> : undefined}
+        right={note?.color ? <span className="inline-block h-3 w-3 rounded-full ring-2 ring-white/70" style={{ background: NOTE_HEX[note.color] }} title={`Marked ${note.color}`} /> : undefined}
       >
         <RegionBody
           matchId={p.matchId}

@@ -1,4 +1,4 @@
-// Matomo at stats.lastthaw.com: page views only, no cookies, honours Do Not Track. Nothing runs on localhost.
+// Matomo at stats.lastthaw.com: page views only, no cookies, honors Do Not Track. Nothing runs on localhost.
 // A separate file, not an inline script: the site's Content Security Policy only runs scripts from its own files.
 if (location.hostname.endsWith("lastthaw.com")) {
   var _paq = (window._paq = window._paq || []);

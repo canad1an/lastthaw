@@ -21,7 +21,7 @@ export async function scheduleIce(tx: Tx, matchId: string, startsAt: Date, speed
 export async function applyIceStep(tx: Tx, m: MatchRow, job: JobRow, publisher: Publisher, after: (fn: () => Promise<void>) => void): Promise<void> {
   const day = (job.payload as { day?: number }).day ?? 1;
   const lat = iceLatitudeOnDay(day);
-  // Taper: regions the line has entered but not yet passed at the centre produce less.
+  // Taper: regions the line has entered but not yet passed at the center produce less.
   const tapering = allRegions()
     .map((r) => ({ id: r.id, ...iceExposure(r, day) }))
     .filter((x) => x.touched && !x.frozen);

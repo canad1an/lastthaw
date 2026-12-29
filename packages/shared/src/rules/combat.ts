@@ -8,7 +8,7 @@ export type UnitCounts = Record<string, number>;
 
 /**
  * The chance one scout is caught in a region. `held`: someone owns it. `soldiers`: fighting units standing there.
- * `watchtower`: a tower in the region or in a neighbour of the same owner. `wall`: any wall line.
+ * `watchtower`: a tower in the region or in a neighbor of the same owner. `wall`: any wall line.
  * Nobody is caught where nobody is: an unheld region with no soldiers is safe.
  */
 export function scoutCatchChance(o: { held: boolean; soldiers: number; watchtower: boolean; wall: boolean }): number {
@@ -165,7 +165,7 @@ export function breachOf(units: UnitCounts): number {
 }
 
 /**
- * The defence bonus a region's walls give against `attackers`: each wall's bonus,
+ * The defense bonus a region's walls give against `attackers`: each wall's bonus,
  * scaled down by how much of its breach threshold the attacker's siege engines reach.
  * No siege engines: the walls stand in full. Enough of them: the walls count for nothing.
  */

@@ -42,11 +42,11 @@ interface FrontRegion {
 }
 
 const attackOf = (u: Units) => Object.entries(u).reduce((a, [id, n]) => a + n * (unitById.get(id)?.attack ?? 0), 0);
-const defenceOf = (u: Units) => Object.entries(u).reduce((a, [id, n]) => a + n * (unitById.get(id)?.defense ?? 0), 0);
+const defenseOf = (u: Units) => Object.entries(u).reduce((a, [id, n]) => a + n * (unitById.get(id)?.defense ?? 0), 0);
 const land = (u: Units): Units => Object.fromEntries(Object.entries(u).filter(([id, n]) => n > 0 && !unitById.get(id)?.civilian && !unitById.get(id)?.hauler && !unitById.get(id)?.naval));
 const name = (id: string) => regionById(id)?.name ?? id;
 
-/** The best land soldier a player can train here: highest attack plus defence, no siege engines. */
+/** The best land soldier a player can train here: highest attack plus defense, no siege engines. */
 function bestSoldier(age: number, techs: ReadonlySet<string>, regionId: string) {
   const region = regionById(regionId);
   return availableUnits(age, techs)
@@ -98,17 +98,17 @@ async function intelFor(db: Db, m: MatchRow, p: PlayerRow, ids: string[], owned:
   return out;
 }
 
-/** Defenders' strength as an attacker meets it: units' defence plus militia, behind whatever wall stands. */
-function defenceStrength(intel: Intel, attackers: Units): number {
-  const base = defenceOf(intel.units) + (intel.population / 10) * balance.combat.militiaPerTenPeople * 2;
+/** Defenders' strength as an attacker meets it: units' defense plus militia, behind whatever wall stands. */
+function defenseStrength(intel: Intel, attackers: Units): number {
+  const base = defenseOf(intel.units) + (intel.population / 10) * balance.combat.militiaPerTenPeople * 2;
   return base * (1 + wallBonusAgainst(intel.buildings, attackers));
 }
 
-/** The front: every owned region with a hostile neighbour, with what faces it and how exposed it is. */
-async function frontOf(db: Db, m: MatchRow, p: PlayerRow, owned: MatchRegionRow[], settings: AdvisorSettings, now: Date): Promise<{ front: FrontRegion[]; intel: Map<string, Intel>; allies: Set<string> }> {
+/** The front: every owned region with a hostile neighbor, with what faces it and how exposed it is. */
+async function frontOf(db: Db, m: MatchRow, p: PlayerRow, owned: MatchRegionRow[], heldIds: ReadonlySet<string>, settings: AdvisorSettings, now: Date): Promise<{ front: FrontRegion[]; intel: Map<string, Intel>; allies: Set<string> }> {
   const ownedIds = new Set(owned.map((r) => r.regionId));
   const allies = new Set(await alliesOf(db, m.id, p.id));
-  const around = [...new Set(owned.flatMap((r) => regionById(r.regionId)?.neighbors ?? []))].filter((n) => !ownedIds.has(n));
+  const around = [...new Set(owned.flatMap((r) => regionById(r.regionId)?.neighbors ?? []))].filter((n) => !heldIds.has(n));
   const intel = await intelFor(db, m, p, around, owned, now);
   const incoming = await db
     .select({ targetRegionId: armies.targetRegionId, units: armies.units })
@@ -117,13 +117,13 @@ async function frontOf(db: Db, m: MatchRow, p: PlayerRow, owned: MatchRegionRow[
   const front: FrontRegion[] = [];
   for (const row of owned) {
     const hostile = (regionById(row.regionId)?.neighbors ?? [])
-      .filter((n) => !ownedIds.has(n))
+      .filter((n) => !heldIds.has(n))
       .map((n) => intel.get(n)!)
       .filter((i) => i && i.exists && !(i.ownerPlayerId && allies.has(i.ownerPlayerId)));
     if (!hostile.length) continue;
     const marching = incoming.filter((a) => a.targetRegionId === row.regionId).reduce((a, x) => a + attackOf(x.units), 0);
     const threat = Math.max(0, ...hostile.map((i) => attackOf(i.units))) + marching;
-    const strength = defenceOf(land(row.units)) * (1 + wallBonusAgainst(row.buildings, {})) + (row.popWorkers / 10) * balance.combat.militiaPerTenPeople * 2;
+    const strength = defenseOf(land(row.units)) * (1 + wallBonusAgainst(row.buildings, {})) + (row.popWorkers / 10) * balance.combat.militiaPerTenPeople * 2;
     const garrisonTarget = settings.garrison * (settings.stance === "passive" ? 2 : 1) * (row.isCapital ? 2 : 1);
     front.push({ row, hostile, threat, strength, exposure: threat / Math.max(1, strength), garrisonTarget });
   }
@@ -158,23 +158,26 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
   let moved = 0;
   let queued = 0;
 
-  const owned = await db
+  // Everything that is the player's, and the part he works with. A region evacuated or under the ice is neither
+  // garrisoned nor used, but it is still theirs: never a hostile neighbor to guard against, nor a target to take.
+  const held = await db
     .select()
     .from(matchRegions)
-    .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.ownerPlayerId, p.id), isNull(matchRegions.frozenAt), isNull(matchRegions.evacuatedAt)));
-  const ownedIds = new Set(owned.map((r) => r.regionId));
+    .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.ownerPlayerId, p.id)));
+  const heldIds = new Set(held.map((r) => r.regionId));
+  const owned = held.filter((r) => !r.frozenAt && !r.evacuatedAt);
   // Anything he was asked to take that is already yours (taken by hand, settled, inherited) comes off the list for good.
-  if (settings.targets.some((t) => ownedIds.has(t))) {
-    settings = { ...settings, targets: settings.targets.filter((t) => !ownedIds.has(t)) };
+  if (settings.targets.some((t) => heldIds.has(t))) {
+    settings = { ...settings, targets: settings.targets.filter((t) => !heldIds.has(t)) };
     await db.update(advisors).set({ settings }).where(eq(advisors.id, a.id));
   }
   const pending = await db
     .select({ regionId: jobs.regionId, kind: jobs.kind, refId: jobs.refId, qty: jobs.qty, waitingFor: jobs.waitingFor })
     .from(jobs)
-    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), isNull(jobs.completedAt), isNull(jobs.cancelledAt)));
+    .where(and(eq(jobs.matchId, m.id), eq(jobs.playerId, p.id), isNull(jobs.completedAt), isNull(jobs.canceledAt)));
   const queuedAt = (regionId: string) => pending.filter((j) => j.regionId === regionId && (j.kind === "build" || j.kind === "train")).length;
   const trainingAt = (regionId: string, unitId: string) => pending.filter((j) => j.regionId === regionId && j.kind === "train" && j.refId === unitId).reduce((x, j) => x + (j.qty ?? 0), 0);
-  const { front, intel, allies } = await frontOf(db, m, p, owned, settings, now);
+  const { front, intel, allies } = await frontOf(db, m, p, owned, heldIds, settings, now);
 
   // 1. The exposed regions, for the report.
   const exposed = front.slice(0, 5).map((f) => {
@@ -186,7 +189,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
     return { regionId: f.row.regionId, exposure: Math.round(f.exposure * 10) / 10, text };
   });
 
-  // 2. Defence: garrisons, reinforcements, walls, worst first.
+  // 2. Defense: garrisons, reinforcements, walls, worst first.
   let orders = 0;
   for (const f of front) {
     if (skip.has(f.row.regionId)) continue;
@@ -295,11 +298,11 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
   if (settings.stance !== "passive") {
     // Fill open slots from the marked list in order, then, when aggressive, with his own picks.
     const inHand = new Set(campaigns.filter((x) => x.stage !== "failed").map((x) => x.targetRegionId));
-    const candidates = settings.targets.filter((t) => !inHand.has(t) && !ownedIds.has(t));
+    const candidates = settings.targets.filter((t) => !inHand.has(t) && !heldIds.has(t));
     if (settings.stance === "aggressive") {
       const picks = [...intel.values()]
         .filter((i) => i.exists && !inHand.has(i.regionId) && !settings.targets.includes(i.regionId) && !(i.ownerPlayerId && allies.has(i.ownerPlayerId)))
-        .map((i) => ({ i, score: ((regionById(i.regionId)?.value ?? 1) * 100) / (defenceOf(i.units) + 5) / (1 + distanceKm(p.capitalRegionId ?? i.regionId, i.regionId) / 2000) }))
+        .map((i) => ({ i, score: ((regionById(i.regionId)?.value ?? 1) * 100) / (defenseOf(i.units) + 5) / (1 + distanceKm(p.capitalRegionId ?? i.regionId, i.regionId) / 2000) }))
         .sort((x, y) => y.score - x.score)
         .map((x) => x.i.regionId);
       candidates.push(...picks);
@@ -312,7 +315,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
   for (const cp of campaigns) {
     if (cp.stage === "done" || cp.stage === "failed") continue;
     const t = cp.targetRegionId;
-    if (ownedIds.has(t)) {
+    if (heldIds.has(t)) {
       cp.stage = "done";
       cp.note = `${name(t)} is yours.`;
       continue;
@@ -407,7 +410,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
             probe[engine.id] = siege.qty;
           }
         }
-        qty = Math.max(3, Math.ceil((defenceStrength(known, probe) * margin) / Math.max(1, best.attack)));
+        qty = Math.max(3, Math.ceil((defenseStrength(known, probe) * margin) / Math.max(1, best.attack)));
       }
       cp.need = { unit: best.id, qty, settlers, siege };
       const have = staging.units[best.id] ?? 0;
@@ -518,7 +521,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
   const finished = campaigns.filter((x) => x.stage === "done" || x.stage === "failed");
   campaigns = [...campaigns.filter((x) => x.stage !== "done" && x.stage !== "failed"), ...finished.slice(-6)];
 
-  // 4. Raids: aggressive only, one a pass, from a border region with soldiers to spare against the weakest rich neighbour.
+  // 4. Raids: aggressive only, one a pass, from a border region with soldiers to spare against the weakest rich neighbor.
   if (settings.stance === "aggressive" && settings.raids) {
     for (const f of front) {
       if (skip.has(f.row.regionId)) continue;
@@ -526,7 +529,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
       if (spare < 6) continue;
       const prey = f.hostile
         .filter((i) => i.exists && i.source !== "none" && !(i.ownerPlayerId && allies.has(i.ownerPlayerId)))
-        .sort((x, y) => defenceStrength(x, {}) - defenceStrength(y, {}))[0];
+        .sort((x, y) => defenseStrength(x, {}) - defenseStrength(y, {}))[0];
       if (!prey) continue;
       if (prey.ownerPlayerId) {
         const [o] = await db.select({ protectionUntil: players.protectionUntil }).from(players).where(eq(players.id, prey.ownerPlayerId)).limit(1);
@@ -541,7 +544,7 @@ export async function militaryPass(db: Db, m: MatchRow, p: PlayerRow, a: Advisor
         left -= take;
         if (left <= 0) break;
       }
-      if (attackOf(force) < defenceStrength(prey, force) * 2) continue;
+      if (attackOf(force) < defenseStrength(prey, force) * 2) continue;
       const err = await attempt(() => sendArmy(ctx, f.row.regionId, { mission: "raid", targetRegionId: prey.regionId, units: force, people: 0, cargo: {} }));
       if (!err) {
         suggestions.push({ regionId: prey.regionId, text: `Raiding ${name(prey.regionId)} from ${name(f.row.regionId)} with ${spare} soldiers to spare.` });

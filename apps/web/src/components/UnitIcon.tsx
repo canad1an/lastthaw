@@ -2,7 +2,7 @@ import { unitById } from "@lastthaw/shared";
 import { UNIT_PICTURES } from "./unitPictures.js";
 
 /**
- * One pictogram per unit, drawn as strokes and a few filled shapes in a 24 x 24 box, in the current text colour.
+ * One pictogram per unit, drawn as strokes and a few filled shapes in a 24 x 24 box, in the current text color.
  * The same drawings go on the map markers (dark on the marker's disc) and beside every unit name in the panels,
  * so a cog looks like a cog wherever it is, a settler like someone with a bindle, an archer like a bow.
  */
@@ -63,7 +63,7 @@ const GLYPHS: Record<string, Stroke[]> = {
   wagon: [{ d: "M4 10.5h12v7H4z", f: true }, { d: "M4 10.5c2-4.5 10-4.5 12 0" }, { d: "M7 19a2.3 2.3 0 1 0 0.01 0" }, { d: "M13 19a2.3 2.3 0 1 0 0.01 0" }, { d: "M16 14.5h5.5" }],
   freight_wagon: [{ d: "M3 11h15v6.5H3z", f: true }, { d: "M3 11l2-3h11l2 3" }, { d: "M6 19.5a2 2 0 1 0 0.01 0" }, { d: "M11 19.5a2 2 0 1 0 0.01 0" }, { d: "M16 19.5a2 2 0 1 0 0.01 0" }, { d: "M18 14.5h4" }],
   train: [{ d: "M3 12h12v6.5H3z", f: true }, { d: "M15 9h5.5v9.5H15z", f: true }, { d: "M6 12V6.5h3.5V12", f: true }, { d: "M5.5 20.5a1.8 1.8 0 1 0 0.01 0" }, { d: "M11 20.5a1.8 1.8 0 1 0 0.01 0" }, { d: "M17.5 20.5a1.8 1.8 0 1 0 0.01 0" }, { d: "M8 4.5c1.5-1 3-1 4.5 0", w: 1.2 }],
-  lorry: [{ d: "M2.5 8h12.5v10H2.5z", f: true }, { d: "M15 10.5h4.5l2.5 3.5v4H15z", f: true }, { d: "M6 20a2.3 2.3 0 1 0 0.01 0" }, { d: "M17.5 20a2.3 2.3 0 1 0 0.01 0" }],
+  truck: [{ d: "M2.5 8h12.5v10H2.5z", f: true }, { d: "M15 10.5h4.5l2.5 3.5v4H15z", f: true }, { d: "M6 20a2.3 2.3 0 1 0 0.01 0" }, { d: "M17.5 20a2.3 2.3 0 1 0 0.01 0" }],
   // Boats.
   galley: [{ d: "M3 13.5h18l-3 5.5H6z", f: true }, { d: "M6.5 13.5l-2 4" }, { d: "M10.5 13.5l-2 4" }, { d: "M14.5 13.5l-2 4" }, { d: "M18.5 13.5l-2 4" }, { d: "M12 13.5V3.5" }, { d: "M12 4.5l5.5 6.5H12z", f: true }],
   cog: [{ d: "M4 13h16l-2.5 6.5h-11z", f: true }, { d: "M12 13V3" }, { d: "M7.5 4.5h9v6.5h-9z", f: true }],
@@ -105,7 +105,7 @@ export function unitPicture(id: string): string | null {
   return UNIT_PICTURES.has(id) ? `/units/${id}.png` : null;
 }
 
-/** An inline icon beside a unit's name: the illustrated picture where one exists, else the line drawing in the text colour. */
+/** An inline icon beside a unit's name: the illustrated picture where one exists, else the line drawing in the text color. */
 export function UnitIcon({ id, className = "h-5 w-5", title }: { id: string; className?: string; title?: string }) {
   const pic = unitPicture(id);
   if (pic) return <img src={pic} alt={title ?? ""} title={title} className={`inline-block shrink-0 object-contain ${className}`} loading="lazy" draggable={false} />;

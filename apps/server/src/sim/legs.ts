@@ -1,6 +1,6 @@
 /**
  * One formula for every leg an army or convoy travels. Whatever sends units on their way (a command, a convoy's next
- * stop, the walk home, an evacuation) prices the leg here, so the player's roads, rails and harbours, their travel
+ * stop, the walk home, an evacuation) prices the leg here, so the player's roads, rails and harbors, their travel
  * techs and the weather on the path count on every leg, not only the first.
  */
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
@@ -32,7 +32,7 @@ export async function legContextFor(db: Db | Tx, matchId: string, playerId: stri
 }
 
 /**
- * The route for this player between two regions, over their roads, rails and harbours. Sea legs are allowed when
+ * The route for this player between two regions, over their roads, rails and harbors. Sea legs are allowed when
  * they know the sea tech, or always when `allowSea` is given (a convoy coming home crossed somehow to get there).
  */
 export function routeFor(ctx: LegContext, from: string, to: string, allowSea?: boolean, units?: UnitCounts): Route | null {

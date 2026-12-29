@@ -127,7 +127,7 @@ export async function marketRoutes(app: FastifyInstance, opts: { db: Db; publish
     const { m, p } = await loadContext(matchId, user.id);
     const refundedTo = await cancelMarketOrder(db, m, p, orderId);
     if (refundedTo) await publisher.toPlayer(matchId, p.id, "region.updated", { regionId: refundedTo });
-    await publisher.toMatch(matchId, "trade.filled", { orderId, action: "cancelled" });
+    await publisher.toMatch(matchId, "trade.filled", { orderId, action: "canceled" });
     return { ok: true, refundedTo };
   });
 
@@ -216,7 +216,7 @@ export async function cancelMarketOrder(db: Db, m: MatchRow, p: PlayerRow, order
     const res = o.offerResource as TradeResource;
     const given = await refundGoods(tx, m, p.id, [p.capitalRegionId, o.regionId], { [res]: o.offerAmount }, now);
     for (const g of given.values()) await recordSpend(tx, m, p.id, "market", g, -1);
-    await tx.update(marketOrders).set({ status: "cancelled" }).where(eq(marketOrders.id, o.id));
+    await tx.update(marketOrders).set({ status: "canceled" }).where(eq(marketOrders.id, o.id));
     return [...given.keys()][0] ?? null;
   });
 }

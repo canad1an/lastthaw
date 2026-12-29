@@ -7,7 +7,7 @@
  *
  * Seeds are scattered over the land in proportion to its "value" (true area, less toward the poles, like Earth's
  * map), relaxed a few times, and the land is cut along their Voronoi cells. Cells too small for a region are
- * dropped and their land goes to the neighbours. Every region gets a latitude-band terrain with an arid interior
+ * dropped and their land goes to the neighbors. Every region gets a latitude-band terrain with an arid interior
  * (Pangaea's heart was far from any sea), resources by the same table as Earth, an invented name in the tongue of
  * its land (nine lands, named for the old cratons), lanes to its nearest coasts, and an SVG path in the same
  * 2000 x 1000 equirectangular box as Earth. Deterministic from SEED.
@@ -37,7 +37,7 @@ const HEIGHT = 1000;
 const KM_PER_UNIT = 40075 / WIDTH; // at the equator
 const SEA_ROUTE_MAX_KM = 2500;
 const SEA_ROUTE_COUNT = 2;
-/** Cells worth less than this share of the mean are dropped so their land joins the neighbours. */
+/** Cells worth less than this share of the mean are dropped so their land joins the neighbors. */
 const MIN_VALUE_SHARE = 0.3;
 /** Interior this far from any coast (map units, about 1700 km) is arid in the lower latitudes. */
 const ARID_FROM_COAST = 85;
@@ -178,7 +178,7 @@ async function main(): Promise<void> {
   console.log(`seeds: ${seeds.length} after ${tries} tries`);
 
   // Cut, relax, drop the slivers, repeat.
-  type Cell = { seed: Pt; shape: Poly[]; km2: number; value: number; neighbours: Set<number>; coastal: boolean };
+  type Cell = { seed: Pt; shape: Poly[]; km2: number; value: number; neighbors: Set<number>; coastal: boolean };
   let cells: Cell[] = [];
   const cut = (pts: Pt[]): Cell[] => {
     const voronoi = Delaunay.from(pts).voronoi([0, 0, WIDTH, HEIGHT]);
@@ -190,7 +190,7 @@ async function main(): Promise<void> {
       const c = centroid(shape);
       const value = km2 * latitudeFactor(Math.abs(latOf(c[1] || seed[1])));
       const rawArea = cell.length >= 4 ? ringArea(cell) : 0;
-      return { seed, shape, km2, value, neighbours: new Set([...voronoi.neighbors(i)]), coastal: multiArea(shape) < rawArea - 1e-3 };
+      return { seed, shape, km2, value, neighbors: new Set([...voronoi.neighbors(i)]), coastal: multiArea(shape) < rawArea - 1e-3 };
     });
   };
   let pts = seeds;
@@ -208,17 +208,17 @@ async function main(): Promise<void> {
     if (dropped === 0 && round >= 3) break;
   }
   cells = cut(pts);
-  // Adjacency by shared boundary: two Delaunay neighbours are land neighbours when their clipped shapes share an edge.
+  // Adjacency by shared boundary: two Delaunay neighbors are land neighbors when their clipped shapes share an edge.
   const keyOf = ([x, y]: Pt) => `${Math.round(x * 1000)},${Math.round(y * 1000)}`;
   const vertexKeys = cells.map((c) => new Set(c.shape.flatMap((p) => p.flatMap((r) => r.map(keyOf)))));
-  const land_nb = cells.map((c, i) => [...c.neighbours].filter((j) => j !== i && j >= 0 && j < cells.length && [...vertexKeys[i]!].filter((k) => vertexKeys[j]!.has(k)).length >= 2));
+  const land_nb = cells.map((c, i) => [...c.neighbors].filter((j) => j !== i && j >= 0 && j < cells.length && [...vertexKeys[i]!].filter((k) => vertexKeys[j]!.has(k)).length >= 2));
   // Distance to the coast, for the arid interior: the nearest coastal cell's centroid, in map units.
-  const centres = cells.map((c) => centroid(c.shape));
+  const centers = cells.map((c) => centroid(c.shape));
   const coastIdx = cells.map((c, i) => i).filter((i) => cells[i]!.coastal);
-  const coastDist = centres.map((p, i) => (cells[i]!.coastal ? 0 : Math.min(...coastIdx.map((j) => Math.hypot(centres[j]![0] - p[0], centres[j]![1] - p[1])))));
+  const coastDist = centers.map((p, i) => (cells[i]!.coastal ? 0 : Math.min(...coastIdx.map((j) => Math.hypot(centers[j]![0] - p[0], centers[j]![1] - p[1])))));
 
   // Lands: each region belongs to the land whose seat is nearest (in map units).
-  const landOf = centres.map((p) => {
+  const landOf = centers.map((p) => {
     let best = 0, bd = Infinity;
     LANDS.forEach((l, i) => {
       const q = project(l.at[0], l.at[1]);
@@ -231,7 +231,7 @@ async function main(): Promise<void> {
   // Names, unique across the map.
   const used = new Set<string>();
   const names = cells.map((_, i) => {
-    const r = rngFor(SEED, `name:${i}:${Math.round(centres[i]![0])}:${Math.round(centres[i]![1])}`);
+    const r = rngFor(SEED, `name:${i}:${Math.round(centers[i]![0])}:${Math.round(centers[i]![1])}`);
     for (let k = 0; k < 50; k++) {
       const n = makeName(LANDS[landOf[i]!]!, r);
       if (!used.has(n.toLowerCase())) { used.add(n.toLowerCase()); return n; }
@@ -249,7 +249,7 @@ async function main(): Promise<void> {
   ];
   const terrains: Terrain[] = cells.map((_, i) => {
     const r = rngFor(SEED, `${ids[i]}:terrain`);
-    const lat = Math.abs(latOf(centres[i]![1]));
+    const lat = Math.abs(latOf(centers[i]![1]));
     if (lat > 62) return "tundra";
     const inland = coastDist[i]! / ARID_FROM_COAST; // 1 at the arid threshold
     if (lat < 40 && inland > 0.7 && r.next() < Math.min(0.8, inland - 0.6)) return "desert";
@@ -285,8 +285,8 @@ async function main(): Promise<void> {
     return picked;
   });
 
-  // Sea routes: each coastal region to its nearest coastal non-neighbours by great circle, as Earth's first pass.
-  const geo = centres.map(([x, y]) => unproject(x, y));
+  // Sea routes: each coastal region to its nearest coastal non-neighbors by great circle, as Earth's first pass.
+  const geo = centers.map(([x, y]) => unproject(x, y));
   const km = (a: number, b: number) => {
     const toRad = Math.PI / 180;
     const dLat = (geo[b]!.lat - geo[a]!.lat) * toRad;
@@ -360,7 +360,7 @@ async function main(): Promise<void> {
   for (const r of regions) {
     if (!r.path.startsWith("M")) throw new Error(`${r.id}: empty path`);
     if (r.resources.length < 1) throw new Error(`${r.id}: no resources`);
-    for (const n of r.neighbors) if (!byId.get(n)?.neighbors.includes(r.id)) throw new Error(`${r.id}: asymmetric neighbour ${n}`);
+    for (const n of r.neighbors) if (!byId.get(n)?.neighbors.includes(r.id)) throw new Error(`${r.id}: asymmetric neighbor ${n}`);
     for (const n of r.seaRoutes) if (!byId.get(n)?.seaRoutes.includes(r.id)) throw new Error(`${r.id}: asymmetric lane ${n}`);
     if (r.neighbors.length + r.seaRoutes.length === 0) throw new Error(`${r.id}: isolated`);
   }
