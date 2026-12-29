@@ -126,6 +126,35 @@ export function resolveCombat(attacker: CombatSide, defender: CombatSide, seed: 
 /** Hauler unit ids, best (largest carry) first. */
 export const HAULER_IDS: readonly string[] = UNITS.filter((u) => u.hauler).sort((a, b) => b.carry - a.carry).map((u) => u.id);
 
+/** Each kind of unit from oldest to newest. Hired companies, scouts, settlers, cogs and aircraft are on no line: nothing replaces them. */
+export const UNIT_LINES = {
+  haulers: ["caravan", "wagon", "freight_wagon", "train", "truck"],
+  foot: ["warrior", "spearman", "swordsman", "legionary", "rifleman", "infantry"],
+  ranged: ["slinger", "archer", "longbowman", "rifleman", "infantry"],
+  mounted: ["chariot", "cavalry", "cataphract", "knight", "tank"],
+  siege: ["catapult", "ballista", "trebuchet", "cannon", "artillery"],
+  warships: ["galley", "ironclad", "destroyer"],
+} as const satisfies Record<string, readonly string[]>;
+
+/**
+ * `units` with every kind that has a newer one on its line, among those `techs` allows, replaced by the newest, one for
+ * one. A unit newer than anything its new owner knows stays as it is. `changes` lists what became what.
+ */
+export function modernizeUnits(units: UnitCounts, techs: ReadonlySet<string>, lines: ReadonlyArray<keyof typeof UNIT_LINES> = Object.keys(UNIT_LINES) as Array<keyof typeof UNIT_LINES>): { units: UnitCounts; changes: Array<{ from: string; to: string; n: number }> } {
+  const out: UnitCounts = { ...units };
+  const changes: Array<{ from: string; to: string; n: number }> = [];
+  for (const [id, n] of Object.entries(units)) {
+    if (n <= 0) continue;
+    const line = lines.map((l) => UNIT_LINES[l] as readonly string[]).find((l) => l.includes(id));
+    const to = line?.slice(line.indexOf(id) + 1).filter((x) => techs.has(unitById.get(x)?.requires ?? "")).at(-1);
+    if (!to) continue;
+    out[id] = (out[id] ?? 0) - n;
+    out[to] = (out[to] ?? 0) + n;
+    changes.push({ from: id, to, n });
+  }
+  return { units: out, changes };
+}
+
 /** How much one hauler of this kind carries, after the owner's techs; `offTrack` for a trip that leaves the track (a train loads as a freight wagon). */
 export function haulerCarry(id: string, techs?: ReadonlySet<string> | readonly string[], offTrack = false): number {
   const u = unitById.get(id);

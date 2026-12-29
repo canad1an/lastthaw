@@ -16,6 +16,7 @@ import { detectAutomation, detectMultiAccounts, pruneActions } from "../fairplay
 import { cleanupSessions, purgeUnverified } from "../auth/session.js";
 import { balance } from "@lastthaw/shared";
 import { cancelOrphanedJobs } from "../sim/endgame.js";
+import { modernizeFleets } from "../sim/fleet.js";
 import { cancelJobsInLostRegions, cancelObsoleteLevels } from "../sim/missions.js";
 import { loadAllMaps } from "../map/scope.js";
 
@@ -90,6 +91,8 @@ await Promise.all([
     if (lost) log.info({ canceled: lost }, "jobs left in regions their player lost canceled");
     const obsolete = await cancelObsoleteLevels(db);
     if (obsolete) log.info({ canceled: obsolete }, "builds queued above a building's top level canceled and refunded");
+    const rebuilt = await modernizeFleets(db);
+    if (rebuilt) log.info({ rebuilt }, "haulers older than their owner's best rebuilt");
     const n = await cancelOrphanedJobs(db);
     if (n) log.info({ canceled: n }, "jobs left open on finished matches canceled");
   }),

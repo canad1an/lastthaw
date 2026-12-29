@@ -2,7 +2,7 @@ import { heldSettlers } from "./occupiers.js";
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { claimBounties } from "./objectives.js";
 import { tribeBattleTalk } from "./tribeVoice.js";
-import { balance, isTroopCarrier, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost, unitName, costOf, handHaulFactor } from "@lastthaw/shared";
+import { balance, isTroopCarrier, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost, unitName, costOf, handHaulFactor, modernizeUnits } from "@lastthaw/shared";
 import { matchDayAt, matchNow } from "./clock.js";
 import { advisors, armies, battles, jobs, matchRegions, players, regionSightings, playerTechs, tradeRoutes, events } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
@@ -13,6 +13,7 @@ import { receiveMaterials } from "./commands.js";
 import { legContextFor, legSeconds, routeFor, type LegContext } from "./legs.js";
 import { clearMilitaryTargets } from "./advisorTargets.js";
 import { causeForWar } from "./diplomacy.js";
+import { changesText, techsOf } from "./fleet.js";
 import { enterMap, scopeOf } from "../map/scope.js";
 import type { Db } from "../db/client.js";
 import { recordSpend } from "./ledger.js";
@@ -1417,14 +1418,17 @@ async function takeOverAttackers(tx: Tx, m: MatchRow, loser: { id: string; name:
     .from(armies)
     .innerJoin(matchRegions, and(eq(matchRegions.matchId, armies.matchId), eq(matchRegions.regionId, armies.targetRegionId)))
     .where(and(eq(armies.matchId, m.id), eq(armies.playerId, loser.id), inArray(armies.status, ["outbound", "fighting"]), inArray(armies.mission, ["raid", "conquer", "airstrike"]), eq(matchRegions.ownerPlayerId, byId)));
+  const techs = await techsOf(tx, m.id, byId);
   for (const { army } of attacks) {
+    // Brought up to the conqueror's own kinds, like every unit in the land they took.
+    const { units } = modernizeUnits(army.units, techs);
     const there = army.status === "fighting";
     const arrivesAt = there ? at : army.arrivesAt;
-    await tx.update(armies).set({ playerId: byId, mission: "move", status: "outbound", arrivesAt, settlersStay: true, note: null }).where(eq(armies.id, army.id));
+    await tx.update(armies).set({ playerId: byId, units, mission: "move", status: "outbound", arrivesAt, settlersStay: true, note: null }).where(eq(armies.id, army.id));
     await tx.insert(jobs).values({ matchId: m.id, playerId: byId, regionId: army.targetRegionId, kind: "mission", refId: army.id, startsAt: at, endsAt: arrivesAt });
     const where = regionById(army.targetRegionId)?.name ?? army.targetRegionId;
-    const troops = Object.entries(army.units).filter(([, n]) => n > 0).map(([id, n]) => `${n} ${unitName(id, n)}`).join(", ");
-    await notify(tx, m.id, byId, "battle", `${loser.name}'s attack on ${where} is off: ${troops || "their troops"} changed sides and ${there ? `stay in ${where}` : `will join ${where} when they arrive`}`, { regionId: army.targetRegionId, units: army.units, changedSides: true });
+    const troops = Object.entries(units).filter(([, n]) => n > 0).map(([id, n]) => `${n} ${unitName(id, n)}`).join(", ");
+    await notify(tx, m.id, byId, "battle", `${loser.name}'s attack on ${where} is off: ${troops || "their troops"} changed sides and ${there ? `stay in ${where}` : `will join ${where} when they arrive`}`, { regionId: army.targetRegionId, units, changedSides: true });
   }
 }
 
@@ -1449,14 +1453,26 @@ export async function eliminatePlayer(tx: Tx, m: MatchRow, playerId: string, at:
   }
   const realm = realmRows.map((r) => ({ ...r, isCapital: r.regionId === capitalId }));
   await tx.update(players).set({ eliminatedAt: at, capitalRegionId: null }).where(eq(players.id, playerId));
-  await tx
+  const taken = await tx
     .update(matchRegions)
     .set(
       by
         ? { ownerPlayerId: by.id, isCapital: false, conquered: true, popOccupiers: 0, settlersHeld: 0, loyalty: balance.conquest.startingLoyalty, assignment: { ...balance.start.assignment } }
         : { ownerPlayerId: null, isCapital: false, conquered: false, popOccupiers: 0, loyalty: 1 },
     )
-    .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.ownerPlayerId, playerId)));
+    .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.ownerPlayerId, playerId)))
+    .returning({ regionId: matchRegions.regionId, units: matchRegions.units });
+  // The units that came with the land are brought up to the newest kinds the conqueror knows; the capital holds the conqueror's own army.
+  const upgrades: ReturnType<typeof modernizeUnits>["changes"] = [];
+  if (by) {
+    const techs = await techsOf(tx, m.id, by.id);
+    for (const r of taken) {
+      const { units, changes } = modernizeUnits(r.units, techs);
+      if (!changes.length) continue;
+      upgrades.push(...changes);
+      await tx.update(matchRegions).set({ units }).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, r.regionId)));
+    }
+  }
   if (by) await clearMilitaryTargets(tx, m.id, by.id, realm.map((r) => r.regionId));
   await endOrders(tx, m, { id: playerId, name: loser?.name ?? "A tribe" }, by?.id ?? null, at);
   await tx.insert(events).values({ matchId: m.id, at, kind: "player.eliminated", payload: { playerId, reason, by: by?.id ?? null } });
@@ -1467,6 +1483,7 @@ export async function eliminatePlayer(tx: Tx, m: MatchRow, playerId: string, at:
       .map((r) => ({ id: r.regionId, name: regionById(r.regionId)?.name ?? r.regionId, people: Math.round(r.popWorkers + r.popSoldiers + r.popOccupiers), buildings: Object.values(r.buildings).reduce((a, b) => a + b, 0), capital: r.isCapital }))
       .sort((a, b) => Number(b.capital) - Number(a.capital) || b.people - a.people);
     await notify(tx, m.id, by.id, "battle", `You took ${loser?.name ?? "a tribe"}'s capital: ${regions.length} region${regions.length === 1 ? "" : "s"} and everyone in them are yours now`, { realmTaken: true, eliminated: playerId, loserName: loser?.name ?? null, regionId: capitalId ?? regions[0]?.id ?? null, regions });
+    if (upgrades.length) await notify(tx, m.id, by.id, "battle", `${loser?.name ?? "The fallen tribe"}'s units now carry your arms: ${changesText(upgrades)}`, { upgraded: upgrades });
     // Taking a capital is the biggest single prize in the game: a milestone worth balance.win.milestones.capital, once per capital that falls.
     const { awardMilestone } = await import("./endgame.js");
     await awardMilestone(tx, m, `capital_${playerId}`, by.id, at, `Took ${loser?.name ?? "a tribe"}'s capital`);

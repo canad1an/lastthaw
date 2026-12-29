@@ -206,21 +206,29 @@ describe("world events", () => {
 
     // An expedition needs the unknown, far away, and comes home with something.
     const capR = regionById(capital)!;
-    const seen = new Set([capital]);
-    let ring = [capital];
-    let far: string | null = null;
-    // Three or more hops out; some capitals sit on small landmasses, so the search goes on until it finds one.
-    for (let h = 0; h < 10 && !far; h++) {
-      const next: string[] = [];
-      for (const id of ring) for (const n of regionById(id)!.neighbors) if (!seen.has(n)) { seen.add(n); next.push(n); }
-      // The rule counts "at least minHops out" as beyond the minHops-th ring: the first ring past it will do.
-      if (h >= balance.events.expedition.minHops && next.length) far = next[0]!;
-      ring = next;
-      if (ring.length === 0) break;
+    /** The first region past the minHops-th ring around `from` (the rule counts "at least minHops out" as beyond it), or null on a small landmass. */
+    const farFrom = (from: string): string | null => {
+      const seen = new Set([from]);
+      let ring = [from];
+      for (let h = 0; ring.length; h++) {
+        const next: string[] = [];
+        for (const id of ring) for (const n of regionById(id)!.neighbors) if (!seen.has(n)) { seen.add(n); next.push(n); }
+        if (h >= balance.events.expedition.minHops && next.length) return next[0]!;
+        ring = next;
+      }
+      return null;
+    };
+    // The random capital may sit on an island too small for one: the expedition then leaves from a region of mine on the mainland.
+    let origin = capital;
+    if (!farFrom(capital)) {
+      origin = "sd-south-kordufan";
+      const held = { ownerPlayerId: me!.id, isCapital: false, popWorkers: 50, units: { warrior: 10 }, popSoldiers: 10, food: 1000 };
+      await db.insert(matchRegions).values({ matchId, regionId: origin, assignment: { ...balance.start.assignment }, settledAt: matchNow(m!), ...held }).onConflictDoUpdate({ target: [matchRegions.matchId, matchRegions.regionId], set: held });
     }
+    const far = farFrom(origin);
     expect(far, "a region three hops from the capital").toBeTruthy();
-    expect((await call("POST", `/api/matches/${matchId}/regions/${capital}/send`, { mission: "expedition", targetRegionId: capR.neighbors[0]!, units: { warrior: 3 }, people: 0, cargo: {} })).statusCode).toBe(400);
-    const exp = await call("POST", `/api/matches/${matchId}/regions/${capital}/send`, { mission: "expedition", targetRegionId: far!, units: { warrior: 3 }, people: 0, cargo: {} });
+    expect((await call("POST", `/api/matches/${matchId}/regions/${origin}/send`, { mission: "expedition", targetRegionId: regionById(origin)!.neighbors[0]!, units: { warrior: 3 }, people: 0, cargo: {} })).statusCode).toBe(400);
+    const exp = await call("POST", `/api/matches/${matchId}/regions/${origin}/send`, { mission: "expedition", targetRegionId: far!, units: { warrior: 3 }, people: 0, cargo: {} });
     expect(exp.statusCode, JSON.stringify(exp.json())).toBe(200);
     const armyId = (exp.json() as { armyId: string }).armyId;
     await db.update(armies).set({ arrivesAt: new Date(Date.now() - 1000) }).where(eq(armies.id, armyId));
@@ -232,6 +240,12 @@ describe("world events", () => {
     expect(after?.status).toBe("returning");
     const outcome = (await call("GET", `/api/matches/${matchId}/feed`)).json() as { items: { kind: string; text: string }[] };
     expect(outcome.items.some((i) => i.kind === "expedition.returned")).toBe(true);
+    // The borrowed region goes back, so the tests after this one find the realm they expect.
+    if (origin !== capital) {
+      await db.update(armies).set({ status: "done" }).where(eq(armies.id, armyId));
+      await db.update(jobs).set({ canceledAt: new Date() }).where(and(eq(jobs.refId, armyId), eq(jobs.kind, "mission"), sql`${jobs.completedAt} is null`));
+      await db.delete(matchRegions).where(and(eq(matchRegions.matchId, matchId), eq(matchRegions.regionId, origin)));
+    }
 
     // The last stand is refused while the ice is far from the capital.
     const ls = await call("POST", `/api/matches/${matchId}/last-stand`, { targetRegionId: capR.neighbors[0]! });

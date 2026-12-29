@@ -442,6 +442,13 @@
       "when": 1798559272513,
       "tag": "0062_american_names",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798571852994,
+      "tag": "0063_plow_and_mechanized",
+      "breakpoints": true
     }
   ]
 }

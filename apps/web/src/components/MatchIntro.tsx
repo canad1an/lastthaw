@@ -92,7 +92,7 @@ export function MatchIntro({ open, onClose, matchName, speed, resourceMult = 1 }
                   <b className="text-amber-200">The Last Thaw.</b> When the ice stops on day {days}, the player with the most people alive in unfrozen land wins.
                 </li>
                 <li className="rounded-md border border-slate-800 px-3 py-2">
-                  <b className="text-amber-200">The Great Hearth.</b> A wonder only your capital can raise, from the Medieval Age. Three days and the wealth of an empire; everyone hears when you begin. Finish it and you win on the spot.
+                  <b className="text-amber-200">The Great Hearth.</b> A wonder only your capital can raise, from the Medieval Age. Five days and the wealth of an empire; everyone hears when you begin. Finish it and you win on the spot.
                 </li>
                 <li className="rounded-md border border-slate-800 px-3 py-2">
                   <b className="text-amber-200">Dominion.</b> Hold {Math.round(balance.win.regionShareForEarlyWin * 100)}% of all regions, alone or as an alliance, for {balance.win.holdHours} hours.

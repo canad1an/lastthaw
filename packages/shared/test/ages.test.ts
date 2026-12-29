@@ -88,6 +88,8 @@ describe("age data", () => {
   it("the balance file points at real things", () => {
     expect(buildingById.get(balance.win.wonderBuilding)?.wonder).toBe(true);
     expect(buildingById.get(balance.win.wonderBuilding)?.capitalOnly).toBe(true);
+    // Five days: long enough for rivals who look in once or twice a day to march on the capital.
+    expect(buildingById.get(balance.win.wonderBuilding)?.baseSeconds).toBe(5 * 86400);
     expect(techById.has(balance.travel.seaTech)).toBe(true);
     for (const key of Object.keys(balance.win.milestones)) {
       if (key === "age" || key === "wonder" || key === "daily" || key === "capital") continue;

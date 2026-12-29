@@ -6,7 +6,7 @@ import { buildingById, techById, unitById } from "../src/config/ages.js";
 import { formatCountdown, realSecondsToGameHours, scaledDuration, tickGapSeconds } from "../src/rules/time.js";
 import { buildingCost, buildingSeconds, canAfford, dayCostMultiplier, missingFor, scaleCost, techCost, trainSeconds, unitCost } from "../src/rules/timers.js";
 import { findRoute, laneKey, missionLabel, onTrack, paceFor, seaLegsOf, travelSeconds } from "../src/rules/travel.js";
-import { armySpeed, bestHauler, breachOf, capitalMover, capitalSpeed, carryCapacity, haulerCount, splitNaval } from "../src/rules/combat.js";
+import { armySpeed, bestHauler, breachOf, capitalMover, capitalSpeed, carryCapacity, haulerCount, modernizeUnits, splitNaval, UNIT_LINES } from "../src/rules/combat.js";
 import { loyaltyBand, loyaltyOutlook } from "../src/rules/loyalty.js";
 import { seededRng } from "../src/rules/rng.js";
 import { freezeDayForLatitude, iceLatitudeOnDay } from "../src/rules/ice.js";
@@ -455,5 +455,24 @@ describe("riding", () => {
     expect(isAirlift({ transport_plane: 1, truck: 1, warrior: 5 })).toBe(false);
     expect(isAirlift({ transport_plane: 1 })).toBe(false);
     expect(isAirGroup({ transport_plane: 1 })).toBe(true);
+  });
+});
+
+describe("modernizeUnits", () => {
+  it("every line runs from weaker to stronger, on real units, and each newer kind has a tech to unlock it", () => {
+    const worth = (u: { hauler?: boolean; carry: number; attack: number; defense: number }) => (u.hauler ? u.carry : u.attack + u.defense);
+    for (const line of Object.values(UNIT_LINES)) {
+      const defs = line.map((id) => unitById.get(id)!);
+      expect(defs.every(Boolean)).toBe(true);
+      for (let i = 1; i < defs.length; i++) {
+        expect(defs[i]!.requires).toBeTruthy();
+        expect(worth(defs[i]!)).toBeGreaterThan(worth(defs[i - 1]!));
+      }
+    }
+  });
+  it("replaces one for one with the newest known kind and never makes a unit older", () => {
+    expect(modernizeUnits({ wagon: 2, truck: 1, infantry: 3 }, new Set(["wainwrights"]))).toEqual({ units: { wagon: 0, freight_wagon: 2, truck: 1, infantry: 3 }, changes: [{ from: "wagon", to: "freight_wagon", n: 2 }] });
+    expect(modernizeUnits({ warrior: 5, wagon: 1 }, new Set(["iron_working", "railways"]), ["haulers"]).units).toEqual({ warrior: 5, wagon: 0, train: 1 });
+    expect(modernizeUnits({ warrior: 5, settler: 5 }, new Set()).changes).toEqual([]);
   });
 });

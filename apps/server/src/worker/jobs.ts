@@ -1,13 +1,14 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { enterMap, scopeOfMatch } from "../map/scope.js";
 import type pino from "pino";
-import { AGES, buildingById, techById, unitById, balance, HAULER_IDS, unitName } from "@lastthaw/shared";
+import { AGES, buildingById, techById, unitById, balance, unitName } from "@lastthaw/shared";
 import type { Db } from "../db/client.js";
-import { events, jobs, matchRegions, matches, messages, playerTechs, players, armies } from "../db/schema.js";
+import { events, jobs, matchRegions, matches, messages, playerTechs, players } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
 import { settleAndLockRegion, type Tx } from "../sim/regions.js";
 import { resolveMission, playBattleRound } from "../sim/missions.js";
 import { applyIceStep } from "../sim/ice.js";
+import { modernizeFleet } from "../sim/fleet.js";
 import { awardMilestone, finishMatch, winHoldExpired, wonderProgress } from "../sim/endgame.js";
 import { stormHits, mercenariesLeave } from "../sim/worldEvents.js";
 
@@ -147,51 +148,8 @@ export async function runDueJobs(db: Db, publisher: Publisher, log: pino.Logger)
     const playerId = job.playerId;
     await tx.insert(playerTechs).values({ matchId: m.id, playerId, techId: def.id, completedAt: job.endsAt }).onConflictDoNothing();
     await notify(tx, m.id, playerId, "research", `${def.name} researched`, { techId: def.id });
-    const techIdDone = def.id;
-    const rebuiltAs = balance.trade.fleetUpgradeTech[def.id];
-    if (rebuiltAs) await upgradeFleet(rebuiltAs);
-    /** The hauler ladder: every lesser land hauler, stationed or on the road, becomes the new kind. */
-    async function upgradeFleet(toId: string) {
-      const to = unitById.get(toId);
-      if (!to) return;
-      const lesser = HAULER_IDS.filter((id) => {
-        const u = unitById.get(id);
-        return !!u && !u.naval && u.carry < to.carry;
-      });
-      const rebuild = (units: Record<string, number>): { units: Record<string, number>; n: number } => {
-        const out = { ...units };
-        let n = 0;
-        for (const id of lesser) {
-          const k = out[id] ?? 0;
-          if (k > 0) {
-            n += k;
-            out[id] = 0;
-          }
-        }
-        if (n > 0) out[toId] = (out[toId] ?? 0) + n;
-        return { units: out, n };
-      };
-      const regions = await tx
-        .select({ regionId: matchRegions.regionId, units: matchRegions.units })
-        .from(matchRegions)
-        .where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.ownerPlayerId, playerId)))
-        .orderBy(matchRegions.regionId);
-      let converted = 0;
-      for (const r of regions) {
-        const { units, n } = rebuild(r.units);
-        if (n <= 0) continue;
-        await tx.update(matchRegions).set({ units }).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, r.regionId)));
-        converted += n;
-      }
-      const moving = await tx.select({ id: armies.id, units: armies.units }).from(armies).where(and(eq(armies.matchId, m.id), eq(armies.playerId, playerId), inArray(armies.status, ["outbound", "returning", "fighting"])));
-      for (const a of moving) {
-        const { units, n } = rebuild(a.units);
-        if (n <= 0) continue;
-        await tx.update(armies).set({ units }).where(eq(armies.id, a.id));
-        converted += n;
-      }
-      if (converted) await notify(tx, m.id, playerId, "research", `${converted} hauler${converted === 1 ? "" : "s"} rebuilt as ${to.name.toLowerCase()}${converted === 1 ? "" : "s"}`, { techId: techIdDone, converted });
-    }
+    // The hauler ladder: every lesser land hauler, stationed or on the road, becomes the new kind.
+    if (balance.trade.fleetUpgradeTech[def.id]) await modernizeFleet(tx, m, playerId);
     if (def.advancesTo !== undefined) {
       const [p] = await tx.select().from(players).where(eq(players.id, playerId)).for("update");
       if (p && p.age < def.advancesTo) {

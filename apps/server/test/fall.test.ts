@@ -2,9 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { balance, findRoute, regionById } from "@lastthaw/shared";
 import { createDb, type Db } from "../src/db/client.js";
-import { advisors, armies, battles, jobs, matches, matchMilestones, matchRegions, messages, players, users } from "../src/db/schema.js";
+import { advisors, armies, battles, jobs, matches, matchMilestones, matchRegions, messages, players, playerTechs, users } from "../src/db/schema.js";
 import { sendArmy, type CommandContext } from "../src/sim/commands.js";
 import { handleRegionLost } from "../src/sim/missions.js";
+import { modernizeFleets } from "../src/sim/fleet.js";
 import { militaryPass } from "../src/sim/militaryAdvisor.js";
 import { buildMatchState } from "../src/view/matchState.js";
 import { enterMap, scopeOf } from "../src/map/scope.js";
@@ -147,6 +148,44 @@ describe("a capital falls, a region is evacuated", () => {
     await takeCapital(null);
     expect((await db.select().from(players).where(eq(players.id, foe.id)))[0]!.eliminatedAt).not.toBeNull();
     expect(await db.select().from(matchMilestones).where(eq(matchMilestones.matchId, m.id))).toHaveLength(0);
+  });
+
+  const learn = (p: typeof players.$inferSelect, ...ids: string[]) => db.insert(playerTechs).values(ids.map((techId) => ({ matchId: m.id, playerId: p.id, techId, completedAt: matchNow(m) })));
+
+  it("units that come with a fallen realm are upgraded to the conqueror's newest, and so are the attackers that change sides", async () => {
+    enterMap(scopeOf(m));
+    await learn(me, "wagon_building", "wainwrights", "railways", "internal_combustion", "iron_working", "rifling");
+    await setRegion(MINE2, { ownerPlayerId: me.id, popWorkers: 20, units: { swordsman: 4 }, popSoldiers: 4 });
+    await setRegion(THEIRS, { ownerPlayerId: foe.id, popWorkers: 20, units: { wagon: 5, caravan: 2, truck: 1, longbowman: 20, warrior: 12, infantry: 3, settler: 5, tracker: 2, cog: 1, ballista: 1 }, popSoldiers: 52 });
+    const { army: raid } = await sendArmy(ctxFor(foe), THEIRS, { mission: "raid", targetRegionId: MINE2, units: { warrior: 12 }, people: 0, cargo: {} });
+    await takeCapital();
+    const got = (await region(THEIRS)).units;
+    // Newer than anything I know stays (infantry); so does what has no newer kind I know (ballista) or no line at all.
+    expect(Object.fromEntries(Object.entries(got).filter(([, n]) => n > 0))).toEqual({ truck: 8, rifleman: 20, infantry: 3, settler: 5, tracker: 2, cog: 1, ballista: 1 });
+    expect((await army(raid.id)).units).toMatchObject({ rifleman: 12 });
+    // My own old soldiers are not touched.
+    expect((await region(MINE2)).units).toMatchObject({ swordsman: 4 });
+    const told = await db.select().from(messages).where(and(eq(messages.playerId, me.id), sql`${messages.payload} ? 'upgraded'`));
+    expect(told).toHaveLength(1);
+    expect(told[0]!.subject).toContain("20 longbowmen became riflemen");
+    await arrive(raid.id);
+    expect((await region(MINE2)).units).toMatchObject({ swordsman: 4, rifleman: 12 });
+  });
+
+  it("the safety net rebuilds old haulers at home and on the road, once, and only for those who know better", async () => {
+    enterMap(scopeOf(m));
+    await learn(me, "wagon_building", "wainwrights", "railways", "internal_combustion");
+    await setRegion(MINE, { ownerPlayerId: me.id, isCapital: true, popWorkers: 20, units: { wagon: 3, longbowman: 2 }, popSoldiers: 5 });
+    await setRegion(THEIRS, { ownerPlayerId: foe.id, popWorkers: 20, units: { wagon: 4 }, popSoldiers: 4 });
+    const { army: moving } = await sendArmy(ctxFor(me), MINE, { mission: "move", targetRegionId: MINE2, units: { wagon: 1 }, people: 0, cargo: {} });
+    await modernizeFleets(db);
+    expect((await region(MINE)).units).toMatchObject({ wagon: 0, truck: 2, longbowman: 2 });
+    expect((await army(moving.id))).toMatchObject({ units: { wagon: 0, truck: 1 }, arrivesAt: moving.arrivesAt });
+    expect((await region(THEIRS)).units).toMatchObject({ wagon: 4 });
+    const count = async () => (await db.select().from(messages).where(and(eq(messages.playerId, me.id), sql`${messages.subject} like '%rebuilt as%'`))).length;
+    expect(await count()).toBe(1);
+    await modernizeFleets(db);
+    expect(await count()).toBe(1);
   });
 
   it("nobody inherits the attackers when the capital was not taken by a player", async () => {
