@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter, Outlet, type ErrorComponent
 import { useEffect } from "react";
 import { reportClientError } from "./errorReport.js";
 import { TopBar } from "./components/TopBar.js";
+import { NewVersionNotice } from "./components/NewVersionNotice.js";
 import { ForgotPage, LoginPage, RegisterPage, ResetPage, VerifyPage } from "./routes/auth.js";
 import { LobbyPage } from "./routes/lobby.js";
 import { MatchLobbyPage, MatchPage } from "./routes/match.js";
@@ -25,6 +26,7 @@ const rootRoute = createRootRoute({
         <div className="backdrop-snow" />
       </div>
       <TopBar />
+      <NewVersionNotice />
       <Outlet />
     </div>
   ),

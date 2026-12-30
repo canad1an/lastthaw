@@ -566,6 +566,8 @@ describe("api routes", () => {
       await db.update(matchRegions).set({ special: capRow!.special, food: capRow!.food, wood: capRow!.wood, popWorkers: capRow!.popWorkers }).where(and(eq(matchRegions.matchId, gameId), eq(matchRegions.regionId, cap)));
     }
     expect((await Ann.call("POST", `${base}/research`, { techId: "warp_drive" })).statusCode).toBe(400);
+    // A page opened before v1.247 still sends the old name: it reaches the renamed tech (too late an age for Ann) instead of "unknown tech".
+    expect((await Ann.call("POST", `${base}/research`, { techId: "heavy_plough" })).json().error).toBe("Heavy plow needs a later age");
     expect((await Ann.call("POST", `${base}/research`, { techId: "bronze_working" })).statusCode).toBeGreaterThanOrEqual(400);
     expect((await Ann.call("POST", `${base}/jobs/00000000-0000-0000-0000-000000000000/cancel`, {})).statusCode).toBe(404);
     expect((await Ann.call("POST", `${base}/regions/${cap}/send`, { mission: "raid", targetRegionId: "nowhere", units: { warrior: 1 }, people: 0, cargo: {} })).statusCode).toBe(400);

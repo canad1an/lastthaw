@@ -18,6 +18,9 @@ import { runPass, startedWork } from "../sim/advisors.js";
 const cleanSlateBody = z.object({ routes: z.boolean().default(false) });
 import { idParams, regionParams, jobParams } from "./params.js";
 
+/** Names from before v1.247, still sent by pages opened before that update. */
+const RENAMED_TECHS: Record<string, string> = { heavy_plough: "heavy_plow", mechanised_agriculture: "mechanized_agriculture" };
+
 /**
  * Cancel one pending job of the player's: refund it, put back what was set aside for it, pull later jobs forward.
  * Refunds are whole: research goes back to the capital, a build or training to its region and then the capital, and what does not fit
@@ -174,7 +177,7 @@ export async function jobRoutes(app: FastifyInstance, opts: { db: Db; publisher:
     const matchId = idParams.parse(req.params).id;
     const { techId } = researchBody.parse(req.body);
     const ctx = await loadContext(matchId, user.id);
-    const job = await queueResearch(ctx, techId);
+    const job = await queueResearch(ctx, RENAMED_TECHS[techId] ?? techId);
     await publisher.toPlayer(matchId, ctx.p.id, "region.updated", { regionId: ctx.p.capitalRegionId });
     return { ok: true, jobId: job.id, endsAt: job.endsAt.toISOString() };
   });

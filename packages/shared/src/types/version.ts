@@ -10,6 +10,19 @@ export function shouldReloadForNewVersion(clientVersion: string, serverVersion: 
   return alreadyReloadedFor !== serverVersion;
 }
 
+/** True when the server's version is later than the page's. A development build ("0.dev") is never later. */
+export function isNewerVersion(clientVersion: string, serverVersion: string | null | undefined): boolean {
+  const parse = (v: string) => (/^\d+(\.\d+)*$/.test(v) ? v.split(".").map(Number) : null);
+  const client = parse(clientVersion);
+  const server = serverVersion ? parse(serverVersion) : null;
+  if (!client || !server) return false;
+  for (let i = 0; i < Math.max(client.length, server.length); i++) {
+    const d = (server[i] ?? 0) - (client[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
+}
+
 /**
  * Errors thrown by a browser extension inside our page (a Safari or Chrome extension messaging its own
  * background page) are not ours to fix and would only bury real client errors in the nightly logs.

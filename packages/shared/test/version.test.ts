@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBenignBrowserNotice, isBrowserExtensionNoise, shouldReloadForNewVersion } from "../src/types/version.js";
+import { isBenignBrowserNotice, isBrowserExtensionNoise, isNewerVersion, shouldReloadForNewVersion } from "../src/types/version.js";
 
 // 2026-10-20: a phone left on Silent Vanguard on build 1.33 polled a 1.4x server whose armies could be
 // "fighting"; every state poll failed to parse until the player reloaded by hand.
@@ -20,6 +20,20 @@ describe("shouldReloadForNewVersion", () => {
     expect(shouldReloadForNewVersion("1.52", "1.52", null)).toBe(false);
     expect(shouldReloadForNewVersion("1.52", null, null)).toBe(false);
     expect(shouldReloadForNewVersion("1.52", "", null)).toBe(false);
+  });
+});
+
+describe("isNewerVersion", () => {
+  it("compares by number, not by text", () => {
+    expect(isNewerVersion("1.99", "1.247")).toBe(true);
+    expect(isNewerVersion("1.247", "1.99")).toBe(false);
+    expect(isNewerVersion("1.247", "2.0")).toBe(true);
+  });
+
+  it("is false for the same, an unknown or a development version", () => {
+    expect(isNewerVersion("1.247", "1.247")).toBe(false);
+    expect(isNewerVersion("1.247", null)).toBe(false);
+    expect(isNewerVersion("1.247", "0.dev")).toBe(false);
   });
 });
 

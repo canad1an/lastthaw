@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { reportClientError } from "../errorReport.js";
 import { APP_VERSION } from "../version.js";
+import { RELOADED_FOR, checkForNewVersion } from "./newVersion.js";
 import { healthResponse, shouldReloadForNewVersion, alliancesResponse, chatResponse, marketResponse, matchStateView, matchSummary, userView, type AdvisorKind, type AdvisorSettings, type BattleDetailView, type FinanceView, type LiveBattleView, type ChatMessageView, type MarketOrderView, type TradeResource, type ChancellorEvent } from "@lastthaw/shared";
 
 export class ApiError extends Error {
@@ -28,8 +29,6 @@ function deviceId(): string {
     return "unknown";
   }
 }
-
-const RELOADED_FOR = "lt_reloaded_for";
 
 /** True when the server runs a different build than this page and the page is reloading into it. */
 async function reloadIfOutdated(): Promise<boolean> {
@@ -64,6 +63,10 @@ async function request<T>(method: string, url: string, body?: unknown, schema?: 
     const msg = (json as { error?: string } | null)?.error ?? `request failed (${res.status})`;
     // A 5xx or a body the server refused as invalid is a bug on one side or the other; a 4xx from the player doing the wrong thing is not.
     if (res.status >= 500 || (res.status === 400 && msg === "invalid request")) reportClientError("api", new Error(msg), { request: `${method} ${url}`, status: res.status });
+    // The server does not know something this page asked for: most likely the page is from before an update that renamed it.
+    if ((res.status === 400 || res.status === 404) && /^(unknown |invalid request$)/.test(msg) && (await checkForNewVersion())) {
+      throw new ApiError(res.status, "The game was updated after you opened this page. Refresh the page and try again.");
+    }
     throw new ApiError(res.status, msg);
   }
   if (!schema) return json as T;
