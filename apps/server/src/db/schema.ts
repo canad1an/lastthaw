@@ -320,6 +320,8 @@ export const armies = pgTable(
     settlersStay: boolean("settlers_stay").notNull().default(false),
     /** Siege engines hauled by hand (no horses to draw them where they set out): every leg takes twice as long. */
     byHand: boolean("by_hand").notNull().default(false),
+    /** A full region's overflow on its way: only these start the wait before that region's next one. */
+    overflow: boolean("overflow").notNull().default(false),
     /** Sent on to another region while on the road: its way home is then a road of its own, not the time already walked. */
     redirectedAt: timestamp("redirected_at", { withTimezone: true }),
     /** Where a convoy was bound when the player redirected it, so overflow does not go straight back there. */

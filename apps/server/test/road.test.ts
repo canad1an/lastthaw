@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
-import { balance, findRoute, regionById } from "@lastthaw/shared";
+import { balance, findRoute, regionById, unitById } from "@lastthaw/shared";
 import { createDb, type Db } from "../src/db/client.js";
-import { armies, jobs, matches, matchRegions, messages, players, tradeRoutes } from "../src/db/schema.js";
+import { armies, jobs, matches, matchRegions, messages, players, playerTechs, tradeRoutes } from "../src/db/schema.js";
 import { sendArmy, type CommandContext } from "../src/sim/commands.js";
 import { recallRedirected, redirectArmy } from "../src/sim/redirect.js";
 import { dispatchRoute, runOverflow } from "../src/sim/trade.js";
@@ -25,6 +25,7 @@ describe("on the road", () => {
   // A line of four regions with at least three legs between its ends.
   const A = "so-somalia";
   const line = findRoute(A, "sd-south-kordufan", false)!.path;
+  const CAP = { ...balance.economy.baseStorage };
   const [B, C, D] = [line[1]!, line[2]!, line[3]!];
 
   const setRegion = async (regionId: string, set: Partial<typeof matchRegions.$inferInsert> = {}) => {
@@ -155,9 +156,82 @@ describe("on the road", () => {
     // And with a convoy to D just turned around, D is left alone too: the capital takes it.
     await db.delete(armies).where(and(eq(armies.matchId, ctx.m.id), eq(armies.originRegionId, B)));
     await setRegion(B, full);
+    await setRegion(A, { isCapital: true, food: 0.6 * CAP.food, wood: 0.6 * CAP.wood, stone: 0.6 * CAP.stone });
     await db.insert(armies).values({ matchId: ctx.m.id, playerId: ctx.p.id, mission: "transport", status: "returning", originRegionId: C, targetRegionId: D, units: { caravan: 1 }, cargo: {}, path: [C, D], departsAt: now, arrivesAt: later, returnsAt: later, recalledAt: now });
     await runOverflow(db, publisher, logger);
     expect(await sent()).toEqual([A]);
+  });
+
+  it("overflow to the capital: the wait counts overflow alone and shortens with the haulers, and nothing is sent that would not fit", async () => {
+    enterMap(scopeOf(ctx.m));
+    await db.update(players).set({ overflowTo: "capital" }).where(eq(players.id, ctx.p.id));
+    const full = (units: Record<string, number>) => ({ food: 1e6, wood: 1e6, stone: 1e6, units, popSoldiers: 40 });
+    const sent = () => db.select().from(armies).where(and(eq(armies.matchId, ctx.m.id), eq(armies.originRegionId, B), eq(armies.overflow, true)));
+    const run = () => runOverflow(db, publisher, logger);
+    const HOUR = 3600_000;
+    // Building materials left B a moment ago: its overflow goes all the same.
+    const now = matchNow(ctx.m);
+    await setRegion(B, full({ caravan: 40 }));
+    await db.insert(armies).values({ matchId: ctx.m.id, playerId: ctx.p.id, mission: "transport", originRegionId: B, targetRegionId: C, units: { caravan: 1 }, cargo: {}, path: [B, C], departsAt: now, arrivesAt: new Date(now.getTime() + HOUR), stops: [{ regionId: C, routeId: null, take: {} }] });
+    await run();
+    expect(await sent()).toHaveLength(1);
+    // Caravans wait eight hours for the next; a player who knows trucks waits two.
+    await db.update(armies).set({ status: "done" }).where(eq(armies.matchId, ctx.m.id));
+    await setRegion(A, { isCapital: true });
+    await setRegion(B, full({ caravan: 40 }));
+    await pass(3 * HOUR);
+    await run();
+    expect(await sent()).toHaveLength(1);
+    const techs = ["wagon_building", "wainwrights", "railways", "internal_combustion"];
+    await db.insert(playerTechs).values(techs.map((techId) => ({ matchId: ctx.m.id, playerId: ctx.p.id, techId, completedAt: now })));
+    try {
+      await setRegion(B, full({ truck: 5 }));
+      await run();
+      expect(await sent()).toHaveLength(2);
+      // With no truck in B, as many come as the load needs, not one for every caravan it would have taken.
+      await db.delete(armies).where(eq(armies.matchId, ctx.m.id));
+      await setRegion(A, { isCapital: true, units: { truck: 30 }, popSoldiers: 30 });
+      await setRegion(B, full({}));
+      await run();
+      const load = Object.values(CAP).reduce((a, v) => a + Math.floor(v * balance.trade.overflowShare), 0);
+      const called = await db.select().from(armies).where(and(eq(armies.matchId, ctx.m.id), eq(armies.mission, "move"), eq(armies.targetRegionId, B)));
+      expect(called.map((a) => a.units)).toEqual([{ truck: Math.ceil(load / unitById.get("truck")!.carry) }]);
+      // The capital has room for a little wood and nothing else; then for nothing, and the goods stay where they are.
+      await db.delete(armies).where(eq(armies.matchId, ctx.m.id));
+      const k = balance.economy.capitalStorageMult;
+      const room = 300;
+      await setRegion(A, { isCapital: true, food: CAP.food * k, wood: CAP.wood * k - room, stone: CAP.stone * k });
+      await setRegion(B, { ...full({ caravan: 5 }), food: 0, stone: 0 });
+      await run();
+      expect((await sent()).map((a) => a.cargo.wood)).toEqual([room]);
+      await db.delete(armies).where(eq(armies.matchId, ctx.m.id));
+      await setRegion(A, { isCapital: true, food: CAP.food * k, wood: CAP.wood * k, stone: CAP.stone * k });
+      await setRegion(B, full({ truck: 5 }));
+      await run();
+      expect(await sent()).toHaveLength(0);
+      expect((await region(B)).wood).toBeGreaterThanOrEqual(CAP.wood);
+    } finally {
+      await db.delete(playerTechs).where(eq(playerTechs.playerId, ctx.p.id));
+    }
+  });
+
+  it("a route out of an evacuated region ends once the stores are empty, instead of calling haulers for nothing", async () => {
+    enterMap(scopeOf(ctx.m));
+    await setRegion(A, { isCapital: true, units: { caravan: 10 }, popSoldiers: 10 });
+    const target = { wood: 300, stone: 200 };
+    const add = async () => (await db.insert(tradeRoutes).values({ matchId: ctx.m.id, playerId: ctx.p.id, fromRegionId: B, toRegionId: C, load: target, target, caravans: 5, everyHours: 1, nextAt: matchNow(ctx.m) }).returning())[0]!;
+    const calls = () => db.select().from(armies).where(and(eq(armies.matchId, ctx.m.id), eq(armies.targetRegionId, B)));
+    // Goods still there: haulers are called and the route lives on.
+    await setRegion(B, { evacuatedAt: matchNow(ctx.m), stone: 200 });
+    const r = await add();
+    expect(await dispatchRoute(db, ctx.m, ctx.p, r, matchNow(ctx.m))).toMatch(/coming/);
+    expect(await calls()).toHaveLength(1);
+    await db.delete(armies).where(eq(armies.matchId, ctx.m.id));
+    await setRegion(B, { evacuatedAt: matchNow(ctx.m) });
+    expect(await dispatchRoute(db, ctx.m, ctx.p, r, matchNow(ctx.m))).toMatch(/has ended/);
+    expect(await calls()).toHaveLength(0);
+    expect(await db.select().from(tradeRoutes).where(eq(tradeRoutes.id, r.id))).toHaveLength(0);
+    await setRegion(B, { evacuatedAt: null });
   });
 
   it("a route set to end when full carries what fits, then removes itself and says so", async () => {

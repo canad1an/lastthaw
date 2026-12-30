@@ -2,11 +2,11 @@ import { heldSettlers } from "./occupiers.js";
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { claimBounties } from "./objectives.js";
 import { tribeBattleTalk } from "./tribeVoice.js";
-import { balance, isTroopCarrier, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost, unitName, costOf, handHaulFactor, modernizeUnits } from "@lastthaw/shared";
+import { balance, isTroopCarrier, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost, unitName, costOf, handHaulFactor, modernizeUnits, fitOverflow, overflowWaitHours } from "@lastthaw/shared";
 import { matchDayAt, matchNow } from "./clock.js";
 import { advisors, armies, battles, jobs, matchRegions, players, regionSightings, playerTechs, tradeRoutes, events } from "../db/schema.js";
 import type { Publisher } from "../realtime/publish.js";
-import { applyCost, settleAndLockRegion, type MatchRegionRow, type Tx, setCapital, ownerTechEffects, waySetsFor, stockOf, resourceMultOf } from "./regions.js";
+import { applyCost, projectRegion, settleAndLockRegion, type MatchRegionRow, type Tx, setCapital, ownerTechEffects, waySetsFor, stockOf, resourceMultOf } from "./regions.js";
 import { notify, type JobRow, type MatchRow } from "../worker/jobs.js";
 import { areAllied, alliesOf, landableFor, sailsFor } from "./alliances.js";
 import { receiveMaterials } from "./commands.js";
@@ -808,8 +808,7 @@ async function handOver(tx: Tx, m: MatchRow, playerId: string, r: { id: string; 
 /**
  * Return trips carry: a convoy that has just delivered to one of its owner's regions, finding that region at its cap for
  * food, wood or stone, loads the overflow (the same share the overflow pass would send) and goes on to the capital,
- * walking home from there. One overflow convoy per region at a time and none within overflowEveryHours of the last,
- * as the overflow pass keeps it. Returns false when there is nothing to carry.
+ * walking home from there. One overflow convoy per region at a time and none within overflowWaitHours of the last, as the overflow pass keeps it. Returns false when there is nothing to carry.
  */
 async function carryOverflowOn(tx: Tx, m: MatchRow, army: ArmyRow, at: Date): Promise<boolean> {
   if (!balance.trade.overflowToCapital || haulerCount(army.units) === 0) return false;
@@ -820,21 +819,33 @@ async function carryOverflowOn(tx: Tx, m: MatchRow, army: ArmyRow, at: Date): Pr
   if (!capital || capital === army.targetRegionId) return false;
   const [row] = await tx.select().from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, army.targetRegionId))).limit(1);
   if (!row || row.ownerPlayerId !== army.playerId || row.isCapital || row.frozenAt) return false;
-  const recentCutoff = new Date(at.getTime() - (balance.trade.overflowEveryHours * 3600_000) / m.speed);
+  const ctx = await legContextFor(tx, m.id, army.playerId);
+  const recentCutoff = new Date(at.getTime() - (overflowWaitHours(ctx.techs) * 3600_000) / m.speed);
   const [busy] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(armies)
-    .where(and(eq(armies.matchId, m.id), eq(armies.playerId, army.playerId), eq(armies.mission, "transport"), eq(armies.originRegionId, army.targetRegionId), sql`${armies.id} <> ${army.id}`, sql`(${armies.status} = 'outbound' or ${armies.departsAt} > ${recentCutoff.toISOString()}::timestamptz)`));
+    .where(and(eq(armies.matchId, m.id), eq(armies.playerId, army.playerId), eq(armies.overflow, true), eq(armies.originRegionId, army.targetRegionId), sql`${armies.id} <> ${army.id}`, sql`(${armies.status} = 'outbound' or ${armies.departsAt} > ${recentCutoff.toISOString()}::timestamptz)`));
   if ((busy?.n ?? 0) > 0) return false;
   const fx = await ownerTechEffects(tx, army.playerId);
   const caps = storageCaps(applyTechEffects(effectsOf(row.buildings), fx), false);
-  const cargo: Record<string, number> = {};
-  for (const r of BASE) if (row[r] >= caps[r] * 0.98) cargo[r] = Math.floor(caps[r] * balance.trade.overflowShare);
-  let total = Object.values(cargo).reduce((a, b) => a + b, 0);
-  if (total < 1) return false;
-  const ctx = await legContextFor(tx, m.id, army.playerId);
+  const full: Record<string, number> = {};
+  for (const r of BASE) if (row[r] >= caps[r] * balance.trade.fullAt) full[r] = Math.floor(caps[r] * balance.trade.overflowShare);
+  if (Object.keys(full).length === 0) return false;
   const capacity = carryCapacity(army.units, ctx.techs);
   if (capacity < 1) return false;
+  // No more than the capital has room for, with what is already on its way there: the rest would be lost at the gate.
+  const [capRow] = await tx.select().from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, capital))).limit(1);
+  if (!capRow || capRow.ownerPlayerId !== army.playerId) return false;
+  const { economy: there } = projectRegion(capRow, at, m.speed);
+  const stock: Record<string, number> = { food: there.food, wood: there.wood, stone: there.stone };
+  const coming = await tx
+    .select({ cargo: armies.cargo, stops: armies.stops })
+    .from(armies)
+    .where(and(eq(armies.matchId, m.id), eq(armies.playerId, army.playerId), eq(armies.mission, "transport"), eq(armies.status, "outbound"), eq(armies.targetRegionId, capital), sql`${armies.id} <> ${army.id}`));
+  for (const a of coming) if (a.stops.length === 0) for (const r of BASE) stock[r] = (stock[r] ?? 0) + (a.cargo[r] ?? 0);
+  const cargo = fitOverflow(full, stock, { ...there.storage }, capacity / haulerCount(army.units));
+  if (!cargo) return false;
+  let total = Object.values(cargo).reduce((a, b) => a + b, 0);
   if (total > capacity) {
     const f = capacity / total;
     for (const k of Object.keys(cargo)) cargo[k] = Math.floor(cargo[k]! * f);
@@ -852,7 +863,7 @@ async function carryOverflowOn(tx: Tx, m: MatchRow, army: ArmyRow, at: Date): Pr
   await tx.update(armies).set({ status: "done", units: {}, cargo: {} }).where(eq(armies.id, army.id));
   const [next] = await tx
     .insert(armies)
-    .values({ matchId: m.id, playerId: army.playerId, mission: "transport", originRegionId: row.regionId, targetRegionId: capital, units: army.units, cargo: { ...cargo, people: 0 }, path: route.path, status: "outbound", departsAt: at, arrivesAt })
+    .values({ matchId: m.id, playerId: army.playerId, mission: "transport", originRegionId: row.regionId, targetRegionId: capital, units: army.units, cargo: { ...cargo, people: 0 }, path: route.path, status: "outbound", departsAt: at, arrivesAt, overflow: true })
     .returning({ id: armies.id });
   await tx.insert(jobs).values({ matchId: m.id, playerId: army.playerId, regionId: capital, kind: "mission", refId: next!.id, startsAt: at, endsAt: arrivesAt });
   await notify(tx, m.id, army.playerId, "trade", `${regionById(row.regionId)?.name} is full: the convoy carries ${Object.entries(cargo).map(([k, v]) => `${v} ${k}`).join(", ")} on to the capital`, { regionId: row.regionId });

@@ -1,0 +1,1 @@
+ALTER TABLE "armies" ADD COLUMN "overflow" boolean DEFAULT false NOT NULL;

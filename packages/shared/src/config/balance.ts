@@ -239,7 +239,10 @@ export const balance = {
     /** A region whose stock hits its cap sends this share of the cap to the capital by caravan, automatically. */
     overflowToCapital: true,
     overflowShare: 0.5,
-    /** A region sends at most one overflow convoy per this many game hours, so the stores go in a few big loads instead of a stream of small ones. */
+    /**
+     * A region sends at most one overflow convoy per this many game hours, so the stores go in a few big loads instead of
+     * a stream of small ones. This is the wait with caravans; faster haulers shorten it in step (overflowWaitHours).
+     */
     overflowEveryHours: 8,
     /** A player sending overflow to the "neediest" region only sends it to a region less than this full (on average, of the goods sent); else to the capital. */
     neediestBelow: 0.5,

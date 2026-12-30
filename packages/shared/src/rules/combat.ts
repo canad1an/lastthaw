@@ -176,6 +176,38 @@ export function capitalMover(techs: ReadonlySet<string> | readonly string[]): Un
   return best ? { [best.id]: 1 } : {};
 }
 
+/** The best land hauler the player's research allows. */
+export function bestKnownHauler(techs: ReadonlySet<string> | readonly string[]): string {
+  return Object.keys(capitalMover(techs))[0] ?? "caravan";
+}
+
+/**
+ * Game hours between a region's overflow convoys: `overflowEveryHours` with caravans, less in step with the speed of the
+ * best hauler the player knows, to the nearest half hour (caravan 8, wagon 5.5, freight wagon 4, train 2.5, truck 2).
+ */
+export function overflowWaitHours(techs: ReadonlySet<string> | readonly string[]): number {
+  const pace = (unitById.get("caravan")?.speed ?? 1) / (unitById.get(bestKnownHauler(techs))?.speed ?? 1);
+  return Math.max(0.5, Math.round(balance.trade.overflowEveryHours * pace * 2) / 2);
+}
+
+/**
+ * An overflow load cut to what the store it is bound for has room for, counting what is already on its way there. Null
+ * when too little fits to be worth a trip: less than half of one hauler's load, unless that is all there was to send.
+ */
+export function fitOverflow(cargo: Record<string, number>, stock: Record<string, number>, cap: Record<string, number>, perHauler: number): Record<string, number> | null {
+  const fits: Record<string, number> = {};
+  let wanted = 0;
+  let total = 0;
+  for (const [k, v] of Object.entries(cargo)) {
+    wanted += v;
+    const n = Math.floor(Math.min(v, Math.max(0, (cap[k] ?? 0) - (stock[k] ?? 0))));
+    if (n < 1) continue;
+    fits[k] = n;
+    total += n;
+  }
+  return total >= 1 && total >= Math.min(wanted, perHauler / 2) ? fits : null;
+}
+
 /** The capital's top speed: its hauler's, raised by the movement techs as every army's is. */
 export function capitalSpeed(techs: ReadonlySet<string> | readonly string[]): number {
   return armySpeed(capitalMover(techs)) * (1 + techEffectsOf(techs).travel);

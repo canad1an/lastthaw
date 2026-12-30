@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { balance, regionById, type MatchStateView } from "@lastthaw/shared";
+import { overflowWaitHours, balance, regionById, type MatchStateView } from "@lastthaw/shared";
 import { api, keys } from "../api/client.js";
 import { Card, CardHeader } from "./ui.js";
 import { RoutesTab } from "./RoutesTab.js";
@@ -34,7 +34,7 @@ export function TradeRoutesPanel({ matchId, state, selectedRegionId, clockOffset
       </CardHeader>
       {open && (
         <>
-          <label className="grid grid-cols-[5rem_1fr] items-center gap-2 text-sm" title={`A region whose food, wood or stone is full sends ${Math.round(balance.trade.overflowShare * 100)}% of its cap away by caravan. "Neediest region" sends it to your emptiest region it can reach by land (only what fits there), or the capital when every region is at least ${Math.round(balance.trade.neediestBelow * 100)}% full.`}>
+          <label className="grid grid-cols-[5rem_1fr] items-center gap-2 text-sm" title={`A region whose food, wood or stone is full sends ${Math.round(balance.trade.overflowShare * 100)}% of its cap away by caravan, at most once every ${overflowWaitHours(state.me.techs)} game hours with the haulers you know; faster ones shorten the wait. The capital is sent only what it has room for. "Neediest region" sends it to your emptiest region it can reach by land (only what fits there), or the capital when every region is at least ${Math.round(balance.trade.neediestBelow * 100)}% full.`}>
             <span className="text-slate-400">Overflow</span>
             <select value={state.me.overflowTo} disabled={overflow.isPending} onChange={(e) => overflow.mutate(e.target.value as "capital" | "neediest")} className="rounded border border-slate-700 bg-slate-900 px-2 py-1">
               <option value="capital">To the capital</option>

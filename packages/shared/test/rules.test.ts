@@ -6,7 +6,7 @@ import { buildingById, techById, unitById } from "../src/config/ages.js";
 import { formatCountdown, realSecondsToGameHours, scaledDuration, tickGapSeconds } from "../src/rules/time.js";
 import { buildingCost, buildingSeconds, canAfford, dayCostMultiplier, missingFor, scaleCost, techCost, trainSeconds, unitCost } from "../src/rules/timers.js";
 import { findRoute, laneKey, missionLabel, onTrack, paceFor, seaLegsOf, travelSeconds } from "../src/rules/travel.js";
-import { armySpeed, bestHauler, breachOf, capitalMover, capitalSpeed, carryCapacity, haulerCount, modernizeUnits, splitNaval, UNIT_LINES } from "../src/rules/combat.js";
+import { armySpeed, bestHauler, fitOverflow, overflowWaitHours, breachOf, capitalMover, capitalSpeed, carryCapacity, haulerCount, modernizeUnits, splitNaval, UNIT_LINES } from "../src/rules/combat.js";
 import { loyaltyBand, loyaltyOutlook } from "../src/rules/loyalty.js";
 import { seededRng } from "../src/rules/rng.js";
 import { freezeDayForLatitude, iceLatitudeOnDay } from "../src/rules/ice.js";
@@ -474,5 +474,20 @@ describe("modernizeUnits", () => {
     expect(modernizeUnits({ wagon: 2, truck: 1, infantry: 3 }, new Set(["wainwrights"]))).toEqual({ units: { wagon: 0, freight_wagon: 2, truck: 1, infantry: 3 }, changes: [{ from: "wagon", to: "freight_wagon", n: 2 }] });
     expect(modernizeUnits({ warrior: 5, wagon: 1 }, new Set(["iron_working", "railways"]), ["haulers"]).units).toEqual({ warrior: 5, wagon: 0, train: 1 });
     expect(modernizeUnits({ warrior: 5, settler: 5 }, new Set()).changes).toEqual([]);
+  });
+});
+
+describe("overflow", () => {
+  it("the wait shortens in step with the best hauler known", () => {
+    const ladder = ["wagon_building", "wainwrights", "railways", "internal_combustion"];
+    expect([0, 1, 2, 3, 4].map((n) => overflowWaitHours(ladder.slice(0, n)))).toEqual([8, 5.5, 4, 2.5, 2]);
+  });
+
+  it("a load is cut to the room there is, and a scrap is not worth the trip", () => {
+    const cap = { food: 1000, wood: 1000 };
+    expect(fitOverflow({ food: 500, wood: 500 }, { food: 0, wood: 800 }, cap, 500)).toEqual({ food: 500, wood: 200 });
+    expect(fitOverflow({ food: 500 }, { food: 900 }, cap, 500)).toBeNull();
+    expect(fitOverflow({ food: 90 }, { food: 900 }, cap, 500)).toEqual({ food: 90 });
+    expect(fitOverflow({ food: 500 }, { food: 1200 }, cap, 500)).toBeNull();
   });
 });

@@ -394,6 +394,8 @@ export interface SendArmyInput {
   prepaid?: boolean;
   /** A collecting convoy's itinerary (transport only): pickups, then the destination; the target is the first undone stop. */
   stops?: Array<{ regionId: string; routeId: string | null; take: Record<string, number>; done?: boolean }>;
+  /** A full region's overflow (transport only): starts the wait before that region sends its next. */
+  overflow?: boolean;
 }
 
 const HOSTILE: ReadonlySet<MissionKind> = new Set(["raid", "conquer", "airstrike"]);
@@ -629,6 +631,7 @@ export async function sendArmy(ctx: CommandContext, regionId: string, body: Send
         lane: body.mission === "patrol" ? laneKey(regionId, body.targetRegionId) : null,
         path: route.path,
         byHand,
+        overflow: !!body.overflow,
         stops: body.stops ?? [],
         settlersStay: !!body.settlersStay && (body.mission === "move" || body.mission === "reinforce") && (units.settler ?? 0) > 0,
         status: "outbound",
