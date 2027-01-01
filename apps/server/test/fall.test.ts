@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { balance, findRoute, regionById } from "@lastthaw/shared";
 import { createDb, type Db } from "../src/db/client.js";
-import { advisors, armies, battles, jobs, matches, matchMilestones, matchRegions, messages, players, playerTechs, users } from "../src/db/schema.js";
+import { advisors, armies, battles, jobs, matches, matchMilestones, matchRegions, messages, players, playerTechs, tradeRoutes, users } from "../src/db/schema.js";
 import { sendArmy, type CommandContext } from "../src/sim/commands.js";
 import { handleRegionLost } from "../src/sim/missions.js";
 import { modernizeFleets } from "../src/sim/fleet.js";
@@ -140,6 +140,56 @@ describe("a capital falls, a region is evacuated", () => {
     // Losing it again changes nothing: they are already out.
     await takeCapital();
     expect(await db.select().from(matchMilestones).where(eq(matchMilestones.matchId, m.id))).toHaveLength(1);
+  });
+
+  it.each([["at once", "0"], ["in rounds", "1"]])("a conquest fought %s locks the loser's regions in ascending order: while their own order holds a lower one, the battle waits without holding its target", async (_what, roundMs) => {
+    enterMap(scopeOf(m));
+    // The region taken sorts after the one that supplies its builds, the case that deadlocked on production.
+    const [low, high] = [THEIRS, THEIR_CAP].sort() as [string, string];
+    await db.update(players).set({ capitalRegionId: low }).where(eq(players.id, foe.id));
+    await setRegion(low, { ownerPlayerId: foe.id, isCapital: true, popWorkers: 20 });
+    await setRegion(high, { ownerPlayerId: foe.id, popWorkers: 20, units: { warrior: 2 }, popSoldiers: 2 });
+    const now = matchNow(m);
+    const [build] = await db.insert(jobs).values({ matchId: m.id, playerId: foe.id, regionId: high, kind: "build", refId: "huts", level: 1, startsAt: now, endsAt: m.endsAt!, waitingFor: { wood: 70 } }).returning();
+    await db.insert(tradeRoutes).values({ matchId: m.id, playerId: foe.id, fromRegionId: low, toRegionId: high, target: { wood: 70 }, held: { wood: 70 }, nextAt: m.endsAt!, forJobId: build!.id });
+    process.env.BATTLE_ROUND_MS = roundMs;
+    const [force] = await db.insert(armies).values({ matchId: m.id, playerId: me.id, mission: "conquer", originRegionId: MINE, targetRegionId: high, units: { warrior: 80, settler: 30 }, cargo: {}, path: [MINE, high], status: "outbound", departsAt: now, arrivesAt: now }).returning();
+    await db.insert(jobs).values({ matchId: m.id, playerId: me.id, regionId: high, kind: "mission", refId: force!.id, startsAt: now, endsAt: now });
+    if (roundMs !== "0") {
+      // Play it up to the last round, the one that hands the region over.
+      const fight = async () => (await db.select().from(battles).where(eq(battles.matchId, m.id)))[0];
+      await runDueJobs(db, publisher, logger);
+      expect((await fight())!.totalRounds).toBeGreaterThan(0);
+      for (let i = 0; i < 200 && (await fight())!.round < (await fight())!.totalRounds - 1; i++) await runDueJobs(db, publisher, logger);
+      expect((await fight())!).toMatchObject({ status: "fighting", round: (await fight())!.totalRounds - 1 });
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((r) => (locked = r));
+    const holder = db.transaction(async (tx) => {
+      await tx.select().from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, low))).for("update");
+      locked();
+      await released;
+    });
+    await isLocked;
+    const ending = runDueJobs(db, publisher, logger);
+    try {
+      await new Promise((r) => setTimeout(r, 750));
+      const free = await db.transaction(async (tx) => (await tx.select({ id: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, high))).for("update", { skipLocked: true })).length);
+      expect(free).toBe(1);
+      expect((await region(high)).ownerPlayerId).toBe(foe.id);
+    } finally {
+      release();
+      await holder;
+    }
+    await ending;
+    expect((await region(high)).ownerPlayerId).toBe(me.id);
+    // What was set aside for the build is back on the shelf it came from, and the build is gone.
+    expect((await region(low)).wood).toBeGreaterThanOrEqual(70);
+    expect((await db.select().from(jobs).where(eq(jobs.id, build!.id)))[0]!.canceledAt).not.toBeNull();
+    expect(await db.select().from(tradeRoutes).where(eq(tradeRoutes.forJobId, build!.id))).toHaveLength(0);
   });
 
   it("no bonus when their only region is lost to nobody", async () => {

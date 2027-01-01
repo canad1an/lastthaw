@@ -1,5 +1,5 @@
 import { heldSettlers } from "./occupiers.js";
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { claimBounties } from "./objectives.js";
 import { tribeBattleTalk } from "./tribeVoice.js";
 import { balance, isTroopCarrier, effectsOf, emptySpecial, storageCaps, regionById, resolveCombat, carryCapacity, travelSeconds, findRoute, armySpeed, type UnitCounts, HAULER_IDS, haulerCount, unitById, laneName, applyTechEffects, wallBonusAgainst, breachOf, buildingById, seededRng, availableTechs, scoutCatchChance, soldierCount, wallOf, battleSchedule, type BattleRound, type CombatResult, isAirGroup, nextHopTo, haulerCarry, splitNaval, distanceKm, type Cost, unitName, costOf, handHaulFactor, modernizeUnits, fitOverflow, overflowWaitHours } from "@lastthaw/shared";
@@ -17,6 +17,7 @@ import { changesText, techsOf } from "./fleet.js";
 import { enterMap, scopeOf } from "../map/scope.js";
 import type { Db } from "../db/client.js";
 import { recordSpend } from "./ledger.js";
+import { lockEmpire } from "./refund.js";
 
 type ArmyRow = typeof armies.$inferSelect;
 type After = (fn: () => Promise<void>) => void;
@@ -31,6 +32,33 @@ async function lockRegion(tx: Tx, m: MatchRow, regionId: string, at: Date): Prom
     .values({ matchId: m.id, regionId, assignment: { ...balance.start.assignment }, settledAt: at })
     .onConflictDoNothing();
   return settleAndLockRegion(tx, m.id, regionId, at, m.speed, resourceMultOf(m));
+}
+
+/**
+ * Lock the target and every region of the match that `also` picks, one by one in ascending order, the lock order used
+ * everywhere; the target is settled and returned. For an arrival that changes regions besides the one it reaches.
+ */
+async function lockWithTarget(tx: Tx, m: MatchRow, targetId: string, also: SQL | undefined, at: Date): Promise<MatchRegionRow> {
+  const rows = await tx
+    .select({ regionId: matchRegions.regionId })
+    .from(matchRegions)
+    .where(and(eq(matchRegions.matchId, m.id), or(eq(matchRegions.regionId, targetId), also)))
+    .orderBy(asc(matchRegions.regionId));
+  for (const r of rows) await tx.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, r.regionId))).for("update");
+  return lockRegion(tx, m, targetId, at);
+}
+
+/**
+ * A battle can reach past the region fought over: a bounty is paid into the attacker's capital, and a conquest returns
+ * what the old owner had set aside for builds there to their other regions, or hands over the whole realm. All of those
+ * are locked up front with the target; taking the target first and those after deadlocked with the old owner's own
+ * training order, which held the lower regions while it waited for the target (production, 2027-01-01).
+ */
+async function lockForBattle(tx: Tx, m: MatchRow, army: ArmyRow, at: Date): Promise<MatchRegionRow> {
+  const [attacker] = await tx.select({ capital: players.capitalRegionId }).from(players).where(eq(players.id, army.playerId)).limit(1);
+  const [before] = await tx.select({ owner: matchRegions.ownerPlayerId }).from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, army.targetRegionId))).limit(1);
+  const also = or(attacker?.capital ? eq(matchRegions.regionId, attacker.capital) : undefined, army.mission === "conquer" && before?.owner ? eq(matchRegions.ownerPlayerId, before.owner) : undefined);
+  return lockWithTarget(tx, m, army.targetRegionId, also, at);
 }
 
 function sumUnits(u: UnitCounts): number {
@@ -138,16 +166,7 @@ async function relocateCapital(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, pub
   // up front in ascending order, the lock order used everywhere. The arrival clears the old capital's flag and sends
   // the caravans out of the other regions; taking the target first and those after deadlocked with the tick, which
   // holds the lower regions while it waits for the target (a last stand's wagon was parked that way on production).
-  const mine = await tx
-    .select({ regionId: matchRegions.regionId })
-    .from(matchRegions)
-    .where(and(eq(matchRegions.matchId, m.id), or(eq(matchRegions.ownerPlayerId, army.playerId), eq(matchRegions.regionId, army.targetRegionId))))
-    .orderBy(asc(matchRegions.regionId));
-  for (const r of mine) {
-    if (r.regionId === army.targetRegionId) await lockRegion(tx, m, r.regionId, at);
-    else await tx.select({ regionId: matchRegions.regionId }).from(matchRegions).where(and(eq(matchRegions.matchId, m.id), eq(matchRegions.regionId, r.regionId))).for("update");
-  }
-  const target = await lockRegion(tx, m, army.targetRegionId, at);
+  const target = await lockWithTarget(tx, m, army.targetRegionId, eq(matchRegions.ownerPlayerId, army.playerId), at);
   const name = regionById(army.targetRegionId)?.name ?? army.targetRegionId;
   if (target.ownerPlayerId !== army.playerId || target.frozenAt) {
     await notify(tx, m.id, army.playerId, "system", `${name} is no longer a place for your capital; the wagon is coming back`, { regionId: army.targetRegionId });
@@ -1033,7 +1052,7 @@ function applyRound(live: BattleLive, round: number): void {
  * last round; see finishBattle.
  */
 async function battle(tx: Tx, m: MatchRow, army: ArmyRow, at: Date, publisher: Publisher, after: After): Promise<void> {
-  const target = await lockRegion(tx, m, army.targetRegionId, at);
+  const target = await lockForBattle(tx, m, army, at);
   const region = regionById(army.targetRegionId)!;
   const defenderId = target.ownerPlayerId;
 
@@ -1123,7 +1142,7 @@ export async function playBattleRound(tx: Tx, m: MatchRow, job: JobRow, publishe
 async function finishBattle(tx: Tx, m: MatchRow, b: typeof battles.$inferSelect, army: ArmyRow, at: Date, publisher: Publisher, after: After): Promise<void> {
   const live = b.live as BattleLive;
   const { result, settlersAlong, carriersAlong = {}, seed } = b.outcome as BattleOutcome;
-  const target = await lockRegion(tx, m, army.targetRegionId, at);
+  const target = await lockForBattle(tx, m, army, at);
   const region = regionById(army.targetRegionId)!;
   const defenderId = target.ownerPlayerId;
   const close = async (report: Record<string, unknown>) => {
@@ -1343,7 +1362,11 @@ export async function cancelJobsInLostRegions(db: Db): Promise<number> {
     const [m] = await db.select().from(matches).where(eq(matches.id, s.matchId)).limit(1);
     if (!m) continue;
     enterMap(scopeOf(m));
-    n += await db.transaction((tx) => dropLostJobs(tx, m, s.playerId!, s.regionId!, matchNow(m)));
+    n += await db.transaction(async (tx) => {
+      // What was set aside goes back to several regions: lock them in ascending order before the routes.
+      await lockEmpire(tx, m, s.playerId!, matchNow(m));
+      return dropLostJobs(tx, m, s.playerId!, s.regionId!, matchNow(m));
+    });
   }
   return n;
 }
